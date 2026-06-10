@@ -104,6 +104,15 @@ describe('task round-trip', () => {
     expect(task.customFields).toEqual({ impact: 'high', score: 42 })
   })
 
+  it('preserves multiselect array values through round-trip', () => {
+    const original = makeTask({
+      id: 'task-ms',
+      customFields: { labels: ['bug', 'feature'] }
+    })
+    const { task } = roundTripTask(original)
+    expect(task.customFields.labels).toEqual(['bug', 'feature'])
+  })
+
   it('subtask wikilinks derive from sub.filePath, falling back to a bare slug', () => {
     const project = makeProject('P', 'Projects/P.md')
     const legacySub = makeTask({ id: 'sub-legacy', title: 'Legacy', filePath: 'Projects/P_tasks/legacy-12345678.md' })

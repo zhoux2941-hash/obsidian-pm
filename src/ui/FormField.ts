@@ -14,6 +14,7 @@ export interface ChipListOpts {
   shape?: 'rounded' | 'pill'
   onRemove: (item: string) => void
   labelFn?: (item: string) => string
+  itemClass?: (item: string) => string | undefined
   onAdd?: (e: MouseEvent) => void
   addLabel?: string
   renderAdd?: (container: HTMLElement) => void
@@ -24,11 +25,13 @@ export function renderChipList(container: HTMLElement, items: string[], opts: Ch
   const variant = opts.variant ?? 'default'
   const shape = opts.shape ?? 'pill'
   for (const item of items) {
-    new Chip(container)
+    const chip = new Chip(container)
       .setLabel(opts.labelFn ? opts.labelFn(item) : item)
       .setVariant(variant)
       .setShape(shape)
       .setRemovable(() => opts.onRemove(item))
+    const itemCls = opts.itemClass?.(item)
+    if (itemCls) chip.el.addClass(itemCls)
   }
   if (opts.renderAdd) {
     opts.renderAdd(container)

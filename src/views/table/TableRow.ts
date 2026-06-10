@@ -1,6 +1,7 @@
 import { Menu } from 'obsidian'
 import { getStatusConfig, isTaskOverdue, isTerminalStatus, safeAsync, stringifyCustomValue } from '../../utils'
 import { totalLoggedHours } from '../../store/TaskTreeOps'
+import { coerceFieldValue } from '../../store/CustomFieldCoerce'
 import { today, parsePlainDate } from '../../dates'
 import { COLOR_ACCENT } from '../../constants'
 import type { Task } from '../../types'
@@ -143,8 +144,10 @@ export function renderTaskRow(
   new TimeCell(row, { logged: totalLoggedHours(task), estimate: task.timeEstimate ?? 0 })
 
   for (const cf of ctx.project.customFields) {
-    const val = task.customFields[cf.id]
-    new CustomFieldCell(row, val !== undefined ? stringifyCustomValue(val) : '')
+    const raw = task.customFields[cf.id]
+    const coerced = coerceFieldValue(raw, cf)
+    const display = stringifyCustomValue(coerced.value)
+    new CustomFieldCell(row, display, coerced.invalid.length > 0)
   }
 
   new ActionsCell(row, {
