@@ -3,6 +3,7 @@ import type PMPlugin from '../main'
 import type { Project, Task, CustomFieldDef } from '../types'
 import { renderChipList } from '../ui/FormField'
 import { stringifyCustomValue } from '../utils'
+import { normalizeValue } from '../store/CustomFieldContract'
 
 export function renderCustomFieldInput(
   cf: CustomFieldDef,
@@ -48,11 +49,19 @@ export function renderCustomFieldInput(
       break
     }
     case 'select': {
+      const normalized = normalizeValue(cf, currentVal) as string
       const sel = wrap.createEl('select', { cls: 'pm-prop-select' })
       sel.createEl('option', { value: '', text: '\u2014' })
-      for (const opt of cf.options ?? []) {
+      const opts = cf.options ?? []
+      // If the current value is not a valid option, show it as a stale entry
+      if (normalized !== '' && !opts.includes(normalized)) {
+        const stale = sel.createEl('option', { value: normalized, text: `\u26A0 ${normalized}` })
+        stale.selected = true
+        stale.disabled = true
+      }
+      for (const opt of opts) {
         const o = sel.createEl('option', { value: opt, text: opt })
-        if (opt === currentVal) o.selected = true
+        if (opt === normalized) o.selected = true
       }
       sel.addEventListener('change', () => {
         task.customFields[cf.id] = sel.value
@@ -60,10 +69,11 @@ export function renderCustomFieldInput(
       break
     }
     case 'multiselect': {
-      const vals = Array.isArray(currentVal) ? (currentVal as string[]) : []
+      const vals = normalizeValue(cf, currentVal) as string[]
       const renderMulti = () => {
         renderChipList(wrap, vals, {
           shape: 'pill',
+          classNameFn: (v) => (cf.options ?? []).includes(v) ? '' : 'pm-chip--stale',
           onRemove: (v) => {
             const idx = vals.indexOf(v)
             if (idx > -1) vals.splice(idx, 1)
@@ -91,8 +101,9 @@ export function renderCustomFieldInput(
       break
     }
     case 'person': {
+      const normalized = normalizeValue(cf, currentVal) as string
       const input = wrap.createEl('input', { type: 'text', cls: 'pm-prop-text' })
-      input.value = stringifyCustomValue(currentVal)
+      input.value = normalized
       input.placeholder = 'Person name'
       const all = [...new Set([...project.teamMembers, ...plugin.settings.globalTeamMembers])]
       input.setAttribute('list', `pm-persons-${cf.id}`)

@@ -15,6 +15,7 @@ import { archiveTask as doArchiveTask, unarchiveTask as doUnarchiveTask } from '
 import { parseFrontmatter, FRONTMATTER_KEY, TASK_FRONTMATTER_KEY } from './YamlParser'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile, hydrateTasks } from './YamlHydrator'
 import { serializeProject, serializeTask, taskFilePath } from './YamlSerializer'
+import { normalizeTaskTree } from './CustomFieldContract'
 import { ensureFolder } from './vaultFs'
 
 /**
@@ -116,6 +117,8 @@ export class ProjectStore {
         const taskIds = Array.isArray(frontmatter.taskIds) ? (frontmatter.taskIds as string[]) : []
         project.tasks = await this.loadTasksFromFolder(taskFolder, taskIds)
       }
+
+      normalizeTaskTree(project.tasks, project.customFields)
 
       return project
     } catch (e) {

@@ -1,5 +1,6 @@
 import type { Task } from '../types'
 import { makeId } from '../types'
+import { cloneCustomFields } from './CustomFieldContract'
 
 /** Flatten a task tree into a list, preserving depth info */
 export interface FlatTask {
@@ -101,7 +102,7 @@ function cloneNode(source: Task, includeSubtasks: boolean, idMap: Map<string, st
     dependencies: [...source.dependencies],
     assignees: [...source.assignees],
     tags: [...source.tags],
-    customFields: { ...source.customFields },
+    customFields: cloneCustomFields(source.customFields),
     timeLogs: source.timeLogs ? source.timeLogs.map((l) => ({ ...l })) : undefined,
     recurrence: source.recurrence ? { ...source.recurrence } : undefined
   }

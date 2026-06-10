@@ -1,5 +1,5 @@
 import { Menu } from 'obsidian'
-import { getStatusConfig, isTaskOverdue, isTerminalStatus, safeAsync, stringifyCustomValue } from '../../utils'
+import { getStatusConfig, isTaskOverdue, isTerminalStatus, safeAsync } from '../../utils'
 import { totalLoggedHours } from '../../store/TaskTreeOps'
 import { today, parsePlainDate } from '../../dates'
 import { COLOR_ACCENT } from '../../constants'
@@ -12,6 +12,7 @@ import { TaskRow } from '../../ui/composites/TaskRow'
 import { ActionsCell } from '../../ui/composites/cells/ActionsCell'
 import { AssigneesCell } from '../../ui/composites/cells/AssigneesCell'
 import { CustomFieldCell } from '../../ui/composites/cells/CustomFieldCell'
+import { displayValue } from '../../store/CustomFieldContract'
 import { DueDateCell } from '../../ui/composites/cells/DueDateCell'
 import { ExpandCell } from '../../ui/composites/cells/ExpandCell'
 import { PriorityCell } from '../../ui/composites/cells/PriorityCell'
@@ -144,7 +145,7 @@ export function renderTaskRow(
 
   for (const cf of ctx.project.customFields) {
     const val = task.customFields[cf.id]
-    new CustomFieldCell(row, val !== undefined ? stringifyCustomValue(val) : '')
+    new CustomFieldCell(row, displayValue(cf, val))
   }
 
   new ActionsCell(row, {
