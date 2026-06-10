@@ -121,6 +121,44 @@ describe('task round-trip', () => {
     expect(task.description).toBe('User-written note.')
   })
 
+  it('preserves user description containing ## Subtasks heading through round-trip', () => {
+    const original = makeTask({
+      id: 'tricky-1',
+      description: 'Notes\n\n## Subtasks\n- Important user item'
+    })
+    const { task } = roundTripTask(original)
+    expect(task.description).toBe('Notes\n\n## Subtasks\n- Important user item')
+  })
+
+  it('preserves user description containing Project: [[...]] through round-trip', () => {
+    const original = makeTask({
+      id: 'tricky-2',
+      description: 'See also Project: [[other-proj|Other Project]]'
+    })
+    const { task } = roundTripTask(original)
+    expect(task.description).toBe('See also Project: [[other-proj|Other Project]]')
+  })
+
+  it('preserves user description containing Parent: [[...]] through round-trip', () => {
+    const original = makeTask({
+      id: 'tricky-3',
+      description: 'Parent: [[parent-task|Parent Task]] is the context'
+    })
+    const { task } = roundTripTask(original)
+    expect(task.description).toBe('Parent: [[parent-task|Parent Task]] is the context')
+  })
+
+  it('serialized output contains sentinel markers around auto-generated block', () => {
+    const task = makeTask({ id: 'marker-check', description: 'User text' })
+    const project = makeProject('P', 'Projects/P.md')
+    const md = serializeTask(task, project, null)
+    expect(md).toContain('%% pm:auto %%')
+    expect(md).toContain('%% /pm:auto %%')
+    const startIdx = md.indexOf('%% pm:auto %%')
+    const userIdx = md.indexOf('User text')
+    expect(userIdx).toBeLessThan(startIdx)
+  })
+
   it('defaults missing fields to safe values', () => {
     const frontmatter: Record<string, unknown> = { id: 't-x' }
     const { task } = hydrateTaskFromFile(frontmatter, '', 'path.md')
