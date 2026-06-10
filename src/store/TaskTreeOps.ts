@@ -130,11 +130,24 @@ export function moveTaskInTree(tasks: Task[], taskId: string, targetId: string, 
   return false
 }
 
-/** Filter archived tasks from a task tree (returns a shallow copy) */
+/**
+ * Filter archived tasks from a task tree (returns a shallow copy).
+ * When an archived parent is removed, its non-archived children are promoted
+ * to the parent's position so they are not silently lost.
+ */
 export function filterArchived(tasks: Task[]): Task[] {
-  return tasks
-    .filter((t) => !t.archived)
-    .map((t) => (t.subtasks.length ? { ...t, subtasks: filterArchived(t.subtasks) } : t))
+  const result: Task[] = []
+  for (const t of tasks) {
+    if (t.archived) {
+      // Promote non-archived descendants
+      result.push(...filterArchived(t.subtasks))
+    } else {
+      result.push(
+        t.subtasks.length ? { ...t, subtasks: filterArchived(t.subtasks) } : t
+      )
+    }
+  }
+  return result
 }
 
 /** Collect all unique assignees from a task tree */

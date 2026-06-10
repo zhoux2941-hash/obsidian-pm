@@ -160,6 +160,15 @@ describe('filterArchived', () => {
     expect(filtered[0].subtasks.map((t) => t.id)).toEqual(['b2'])
   })
 
+  it('promotes non-archived children when parent is archived', () => {
+    const tasks = [
+      task({ id: 'a', archived: true, subtasks: [task({ id: 'a1' }), task({ id: 'a2' })] }),
+      task({ id: 'b' })
+    ]
+    const filtered = filterArchived(tasks)
+    expect(filtered.map((t) => t.id)).toEqual(['a1', 'a2', 'b'])
+  })
+
   it('does not mutate the input tree', () => {
     const original = [task({ id: 'a', archived: true })]
     filterArchived(original)

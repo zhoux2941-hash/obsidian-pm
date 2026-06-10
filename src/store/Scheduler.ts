@@ -1,5 +1,5 @@
 import { Task, StatusConfig } from '../types'
-import { flattenTasks } from './TaskTreeOps'
+import { flattenTasks, filterArchived } from './TaskTreeOps'
 import { isTerminalStatus } from '../utils'
 import { Temporal } from '../dates'
 
@@ -37,7 +37,7 @@ export function addDays(date: string, n: number): string {
  * so a cycle exists if `from` can already reach `to` via existing edges.
  */
 export function wouldCreateCycle(tasks: Task[], fromId: string, toId: string): boolean {
-  const flat = flattenTasks(tasks).map((ft) => ft.task)
+  const flat = flattenTasks(filterArchived(tasks)).map((ft) => ft.task)
   const dependentsOf = new Map<string, string[]>()
   for (const t of flat) {
     for (const depId of t.dependencies) {
@@ -71,9 +71,11 @@ export function wouldCreateCycle(tasks: Task[], fromId: string, toId: string): b
  *
  * Tasks with status `done` or `cancelled` are skipped — their dates are
  * historically meaningful and should not move.
+ * Archived tasks are excluded entirely — they are invisible to the user
+ * and must not participate in scheduling or dependency resolution.
  */
 export function computeSchedule(tasks: Task[], changedTaskId?: string, statuses: StatusConfig[] = []): ScheduleResult {
-  const flat = flattenTasks(tasks).map((ft) => ft.task)
+  const flat = flattenTasks(filterArchived(tasks)).map((ft) => ft.task)
   const taskById = new Map<string, Task>()
   const dependentsOf = new Map<string, string[]>() // depId → [taskIds that depend on it]
   const predecessorsOf = new Map<string, string[]>() // taskId → [depIds]
@@ -155,20 +157,21 @@ export function computeSchedule(tasks: Task[], changedTaskId?: string, statuses:
   const patches: SchedulePatch[] = []
 
   for (const id of topoOrder) {
-    const task = taskById.get(id)!
+    const task = taskById.get(id)
+    // Safety: skip if task was excluded from the graph (e.g. archived changedTaskId)
+    if (!task) continue
 
-    // Skip done/cancelled tasks
+    // Skip done/cancelled tasks — their dates are historically meaningful
     if (isTerminalStatus(task.status, statuses)) continue
+    // Safety: skip archived (should already be excluded from flat)
+    if (task.archived) continue
 
     const deps = predecessorsOf.get(id) ?? []
     if (deps.length === 0) continue
 
     // Find latest due among predecessors that have a due date
-    // Skip archived predecessors — they are hidden from the UI
     let latestDue = ''
     for (const depId of deps) {
-      const dep = taskById.get(depId)
-      if (dep?.archived) continue
       const depDue = dueOf.get(depId) ?? ''
       if (depDue && (!latestDue || depDue > latestDue)) {
         latestDue = depDue

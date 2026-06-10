@@ -73,6 +73,16 @@ describe('matchesFilter', () => {
     expect(matchesFilter(t, filter({ showArchived: true }))).toBe(true)
   })
 
+  it('hides archived tasks regardless of done/cancelled status', () => {
+    const doneArchived = task({ id: 'a', archived: true, status: 'done' })
+    const cancelledArchived = task({ id: 'b', archived: true, status: 'cancelled' })
+    // Even with showArchived, status filter still applies
+    expect(matchesFilter(doneArchived, filter())).toBe(false)
+    expect(matchesFilter(cancelledArchived, filter())).toBe(false)
+    expect(matchesFilter(doneArchived, filter({ showArchived: true, statuses: ['done'] }))).toBe(true)
+    expect(matchesFilter(cancelledArchived, filter({ showArchived: true, statuses: ['cancelled'] }))).toBe(true)
+  })
+
   it('matches text against title, status, priority, assignees, and tags', () => {
     const t = task({ id: 'a', title: 'Refactor parser', assignees: ['Bob'], tags: ['cleanup'] })
     expect(matchesFilter(t, filter({ text: 'parser' }))).toBe(true)

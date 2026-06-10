@@ -182,4 +182,125 @@ describe('computeSchedule', () => {
     expect(result.patches).toEqual([])
     expect(result.cycles).toEqual([])
   })
+
+  // ── Archive + dependency regression tests ────────────────────────
+
+  it('does not shift an archived task even when it has predecessors', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-01', due: '2026-04-05', archived: true, dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    expect(result.patches.find((p) => p.taskId === 'b')).toBeUndefined()
+  })
+
+  it('does not shift dependents of an archived blocker', () => {
+    // A is archived with a late due — B depends on A but should NOT be pushed
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-20', archived: true }),
+      task({ id: 'b', start: '2026-04-01', due: '2026-04-05', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    expect(result.patches).toEqual([])
+  })
+
+  it('does not shift an archived milestone', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10' }),
+      task({ id: 'm', type: 'milestone', start: '', due: '2026-04-05', archived: true, dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    expect(result.patches).toEqual([])
+  })
+
+  it('skips archived middle link in a dependency chain', () => {
+    // A → B (archived) → C: B is excluded, so C's dep on B is treated as missing
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-02', due: '2026-04-08', archived: true, dependencies: ['a'] }),
+      task({ id: 'c', start: '2026-04-03', due: '2026-04-05', dependencies: ['b'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    // B is archived → excluded. C's dep on B is missing → no patch for C.
+    expect(result.patches.find((p) => p.taskId === 'b')).toBeUndefined()
+    expect(result.patches.find((p) => p.taskId === 'c')).toBeUndefined()
+  })
+
+  it('produces no patches when changedTaskId is archived', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10', archived: true }),
+      task({ id: 'b', start: '2026-04-01', due: '2026-04-05', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, 'a', statuses)
+    expect(result.patches).toEqual([])
+  })
+
+  it('schedules a non-archived subtask promoted from an archived parent', () => {
+    // Archived parent A has non-archived subtask A1 that depends on X
+    const a1 = task({ id: 'a1', start: '2026-04-01', due: '2026-04-03', dependencies: ['x'] })
+    const tasks = [
+      task({ id: 'x', start: '2026-04-01', due: '2026-04-10' }),
+      task({ id: 'a', archived: true, start: '2026-04-01', due: '2026-04-05', subtasks: [a1] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    // A is archived → excluded. A1 is promoted by filterArchived and still scheduled.
+    const patch = result.patches.find((p) => p.taskId === 'a1')
+    expect(patch).toEqual({ taskId: 'a1', start: '2026-04-11', due: '2026-04-13' })
+  })
+
+  it('still uses done/cancelled predecessor dates for scheduling dependents', () => {
+    // Done predecessor: dates are NOT shifted for the done task, but ARE used by dependents
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10', status: 'done' }),
+      task({ id: 'b', start: '2026-04-01', due: '2026-04-05', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    // A is done → not shifted. B depends on A → shifted to start after A's due.
+    expect(result.patches.find((p) => p.taskId === 'a')).toBeUndefined()
+    expect(result.patches.find((p) => p.taskId === 'b')).toEqual({
+      taskId: 'b',
+      start: '2026-04-11',
+      due: '2026-04-15'
+    })
+  })
+
+  it('cancelled predecessor dates still used by dependents', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10', status: 'cancelled' }),
+      task({ id: 'b', start: '2026-04-02', due: '2026-04-04', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    expect(result.patches.find((p) => p.taskId === 'a')).toBeUndefined()
+    expect(result.patches.find((p) => p.taskId === 'b')).toEqual({
+      taskId: 'b',
+      start: '2026-04-11',
+      due: '2026-04-13'
+    })
+  })
+})
+
+// ── wouldCreateCycle with archived tasks ──────────────────────────
+
+describe('wouldCreateCycle with archived tasks', () => {
+  it('ignores archived tasks in cycle detection', () => {
+    // b depends on a (creating edge a→b). But b is archived.
+    // Adding "a depends on b" should NOT be blocked by the archived b.
+    const tasks = [
+      task({ id: 'a' }),
+      task({ id: 'b', archived: true, dependencies: ['a'] })
+    ]
+    expect(wouldCreateCycle(tasks, 'a', 'b')).toBe(false)
+  })
+
+  it('ignores archived intermediate in transitive cycle check', () => {
+    // c depends on b (archived), b depends on a
+    // Adding "a depends on c" — through the archived b, there would be a path,
+    // but since b is archived it should not count.
+    const tasks = [
+      task({ id: 'a' }),
+      task({ id: 'b', archived: true, dependencies: ['a'] }),
+      task({ id: 'c', dependencies: ['b'] })
+    ]
+    expect(wouldCreateCycle(tasks, 'a', 'c')).toBe(false)
+  })
 })
