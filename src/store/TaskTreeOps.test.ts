@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   addTaskToTree,
+  cloneTaskSubtree,
   collectAllAssignees,
   collectAllTags,
   deleteTaskFromTree,
@@ -211,5 +212,118 @@ describe('totalLoggedHours', () => {
       ]
     })
     expect(totalLoggedHours(t)).toBe(5.5)
+  })
+})
+
+describe('cloneTaskSubtree', () => {
+  it('clones a single node with a fresh id and cleared filePath', () => {
+    const src = task({ id: 'src', title: 'Root', filePath: 'some/path.md', dependencies: ['ext-1'] })
+    const clone = cloneTaskSubtree(src, false)
+    expect(clone.id).not.toBe('src')
+    expect(clone.title).toBe('Root')
+    expect(clone.filePath).toBeUndefined()
+    // without subtasks, deps are copied verbatim (no remap)
+    expect(clone.dependencies).toEqual(['ext-1'])
+  })
+
+  it('assigns fresh ids to every node in the subtree', () => {
+    const src = task({
+      id: 'r',
+      subtasks: [
+        task({ id: 'a' }),
+        task({ id: 'b', subtasks: [task({ id: 'c' })] })
+      ]
+    })
+    const clone = cloneTaskSubtree(src, true)
+    const ids = new Set<string>()
+    const walk = (t: Task) => { ids.add(t.id); t.subtasks.forEach(walk) }
+    walk(clone)
+    expect(ids.has('r')).toBe(false)
+    expect(ids.has('a')).toBe(false)
+    expect(ids.has('b')).toBe(false)
+    expect(ids.has('c')).toBe(false)
+    expect(ids.size).toBe(4) // all unique
+  })
+
+  it('remaps internal dependencies to new ids', () => {
+    const c = task({ id: 'c', title: 'C' })
+    const b = task({ id: 'b', title: 'B', dependencies: ['c'] })
+    const root = task({ id: 'r', subtasks: [b, c] })
+    const clone = cloneTaskSubtree(root, true)
+    const clonedB = clone.subtasks[0]
+    const clonedC = clone.subtasks[1]
+    // B' should depend on C' (new id), not original 'c'
+    expect(clonedB.dependencies).toEqual([clonedC.id])
+    expect(clonedB.dependencies[0]).not.toBe('c')
+  })
+
+  it('preserves external dependencies as-is', () => {
+    const b = task({ id: 'b', dependencies: ['ext-1', 'ext-2'] })
+    const root = task({ id: 'r', subtasks: [b] })
+    const clone = cloneTaskSubtree(root, true)
+    expect(clone.subtasks[0].dependencies).toEqual(['ext-1', 'ext-2'])
+  })
+
+  it('handles mixed internal and external dependencies', () => {
+    const c = task({ id: 'c', title: 'C' })
+    const b = task({ id: 'b', title: 'B', dependencies: ['c', 'ext-1'] })
+    const root = task({ id: 'r', subtasks: [b, c] })
+    const clone = cloneTaskSubtree(root, true)
+    const clonedB = clone.subtasks[0]
+    const clonedC = clone.subtasks[1]
+    expect(clonedB.dependencies).toEqual([clonedC.id, 'ext-1'])
+  })
+
+  it('remaps cross-level dependencies within the subtree', () => {
+    // D depends on A (uncle), A depends on root — all internal
+    const d = task({ id: 'd', title: 'D', dependencies: ['a'] })
+    const c = task({ id: 'c', title: 'C', subtasks: [d] })
+    const a = task({ id: 'a', title: 'A', dependencies: ['r'] })
+    const root = task({ id: 'r', subtasks: [a, c] })
+    const clone = cloneTaskSubtree(root, true)
+    const clonedA = clone.subtasks[0]
+    const clonedD = clone.subtasks[1].subtasks[0]
+    expect(clonedD.dependencies).toEqual([clonedA.id])
+    expect(clonedA.dependencies).toEqual([clone.id])
+  })
+
+  it('preserves subtask order through multiple nesting levels', () => {
+    const root = task({
+      id: 'r',
+      subtasks: [
+        task({ id: 'first', title: 'First' }),
+        task({ id: 'second', title: 'Second', subtasks: [
+          task({ id: 'x', title: 'X' }),
+          task({ id: 'y', title: 'Y' }),
+          task({ id: 'z', title: 'Z' })
+        ]}),
+        task({ id: 'third', title: 'Third' })
+      ]
+    })
+    const clone = cloneTaskSubtree(root, true)
+    expect(clone.subtasks.map((s) => s.title)).toEqual(['First', 'Second', 'Third'])
+    expect(clone.subtasks[1].subtasks.map((s) => s.title)).toEqual(['X', 'Y', 'Z'])
+  })
+
+  it('deep-copies so mutations do not affect the original', () => {
+    const src = task({
+      id: 'r',
+      title: 'Root',
+      tags: ['tag1'],
+      dependencies: ['ext'],
+      subtasks: [task({ id: 'a', title: 'A', tags: ['inner'] })]
+    })
+    const clone = cloneTaskSubtree(src, true)
+    clone.title = 'Changed'
+    clone.tags.push('tag2')
+    clone.dependencies.push('extra')
+    clone.subtasks[0].title = 'Modified'
+    clone.subtasks[0].tags.push('added')
+
+    expect(src.title).toBe('Root')
+    expect(src.tags).toEqual(['tag1'])
+    expect(src.dependencies).toEqual(['ext'])
+    expect(src.subtasks[0].title).toBe('A')
+    expect(src.subtasks[0].tags).toEqual(['inner'])
   })
 })

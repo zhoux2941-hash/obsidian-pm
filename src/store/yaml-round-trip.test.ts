@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile } from './YamlHydrator'
 import { parseFrontmatter } from './YamlParser'
 import { serializeProject, serializeTask, taskFilePath } from './YamlSerializer'
+import { cloneTaskSubtree } from './TaskTreeOps'
 import { makeProject, makeTask, type Project, type SavedView, type Task } from '../types'
 
 function roundTripTask(
@@ -201,5 +202,45 @@ describe('project round-trip', () => {
     const project = hydrateProjectFromFrontmatter({}, '', 'Projects/Fallback.md', 'Fallback')
     expect(project.title).toBe('Fallback')
     expect(project.id).toBe('Fallback')
+  })
+})
+
+describe('cloned-subtree round-trip', () => {
+  it('preserves remapped dependencies, subtaskIds, parentId, and order after serialize/hydrate', () => {
+    const project = makeProject('P', 'Projects/P.md')
+
+    // Build a tree:  root -> [A, B -> [C]]
+    // A depends on C (cross-level internal) and ext-1 (external)
+    const c = makeTask({ id: 'c-orig', title: 'C' })
+    const b = makeTask({ id: 'b-orig', title: 'B', subtasks: [c] })
+    const a = makeTask({ id: 'a-orig', title: 'A', dependencies: ['c-orig', 'ext-1'] })
+    const root = makeTask({ id: 'r-orig', title: 'Root', subtasks: [a, b] })
+
+    const clone = cloneTaskSubtree(root, true)
+    const clonedA = clone.subtasks[0]
+    const clonedB = clone.subtasks[1]
+    const clonedC = clonedB.subtasks[0]
+
+    // -- Serialize each node and round-trip through hydrate --
+
+    // Root (top-level, no parent)
+    const rootRT = roundTripTask(clone, project, null)
+    expect(rootRT.subtaskIds).toEqual([clonedA.id, clonedB.id])
+    expect(rootRT.parentId).toBeNull()
+
+    // A (parent = clone)
+    const aRT = roundTripTask(clonedA, project, clone)
+    expect(aRT.parentId).toBe(clone.id)
+    expect(aRT.task.dependencies).toEqual([clonedC.id, 'ext-1'])
+
+    // B (parent = clone)
+    const bRT = roundTripTask(clonedB, project, clone)
+    expect(bRT.parentId).toBe(clone.id)
+    expect(bRT.subtaskIds).toEqual([clonedC.id])
+
+    // C (parent = clonedB)
+    const cRT = roundTripTask(clonedC, project, clonedB)
+    expect(cRT.parentId).toBe(clonedB.id)
+    expect(cRT.subtaskIds).toEqual([])
   })
 })
