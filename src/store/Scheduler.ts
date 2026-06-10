@@ -157,8 +157,10 @@ export function computeSchedule(tasks: Task[], changedTaskId?: string, statuses:
   for (const id of topoOrder) {
     const task = taskById.get(id)!
 
-    // Skip done/cancelled tasks
+    // Skip done/cancelled tasks — their dates are historically meaningful
     if (isTerminalStatus(task.status, statuses)) continue
+    // Skip archived tasks — they are hidden from the UI and should not move
+    if (task.archived) continue
 
     const deps = predecessorsOf.get(id) ?? []
     if (deps.length === 0) continue

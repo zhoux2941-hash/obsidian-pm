@@ -379,6 +379,9 @@ export class TaskModal extends Modal {
         new ButtonComponent(footer).setButtonText('Unarchive').onClick(
           safeAsync(async () => {
             await this.plugin.store.unarchiveTask(this.project, this.task.id)
+            if (this.plugin.settings.autoSchedule) {
+              await this.plugin.store.scheduleAfterChange(this.project, this.task.id, this.plugin.settings.statuses)
+            }
             new Notice('Task unarchived')
             await this.onSave(this.task)
             this.cancelled = true
@@ -389,6 +392,9 @@ export class TaskModal extends Modal {
         new ButtonComponent(footer).setButtonText('Archive').onClick(
           safeAsync(async () => {
             await this.plugin.store.archiveTask(this.project, this.task.id)
+            if (this.plugin.settings.autoSchedule) {
+              await this.plugin.store.scheduleAfterChange(this.project, this.task.id, this.plugin.settings.statuses)
+            }
             new Notice('Task archived')
             await this.onSave(this.task)
             this.cancelled = true

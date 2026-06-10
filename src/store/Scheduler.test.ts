@@ -156,6 +156,46 @@ describe('computeSchedule', () => {
     expect(result.patches).toEqual([])
   })
 
+  it('does not reschedule an archived task itself', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-20' }),
+      task({ id: 'b', start: '2026-04-05', due: '2026-04-08', archived: true, dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    // b is archived — its dates must not move even though predecessor a ends later
+    expect(result.patches).toEqual([])
+  })
+
+  it('does not reschedule an archived milestone', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-20' }),
+      task({ id: 'm', type: 'milestone', start: '', due: '2026-04-05', archived: true, dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    expect(result.patches).toEqual([])
+  })
+
+  it('archived mid-chain task does not propagate dates downstream', () => {
+    // A -> B(archived) -> C: archiving B should sever the scheduling chain
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-20' }),
+      task({ id: 'b', start: '2026-04-02', due: '2026-04-05', archived: true, dependencies: ['a'] }),
+      task({ id: 'c', start: '2026-04-03', due: '2026-04-06', dependencies: ['b'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    // b is archived so it is skipped; c's only predecessor b is archived so c is not pushed
+    expect(result.patches).toEqual([])
+  })
+
+  it('skips cancelled tasks the same as done', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-02', due: '2026-04-03', status: 'cancelled', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    expect(result.patches).toEqual([])
+  })
+
   it('detects cycles and reports them in cycles', () => {
     const tasks = [
       task({ id: 'a', start: '2026-04-01', due: '2026-04-02', dependencies: ['b'] }),

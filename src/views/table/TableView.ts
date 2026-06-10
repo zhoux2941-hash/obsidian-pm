@@ -134,11 +134,21 @@ export class TableView implements SubView {
           for (const id of ids) {
             await this.plugin.store.archiveTask(this.project, id)
           }
+          if (this.plugin.settings.autoSchedule) {
+            for (const id of ids) {
+              await this.plugin.store.scheduleAfterChange(this.project, id, this.plugin.settings.statuses)
+            }
+          }
           new Notice(`Archived ${taskCount(ids.length)}`)
           break
         case 'unarchive':
           for (const id of ids) {
             await this.plugin.store.unarchiveTask(this.project, id)
+          }
+          if (this.plugin.settings.autoSchedule) {
+            for (const id of ids) {
+              await this.plugin.store.scheduleAfterChange(this.project, id, this.plugin.settings.statuses)
+            }
           }
           new Notice(`Unarchived ${taskCount(ids.length)}`)
           break
