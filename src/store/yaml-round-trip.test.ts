@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile } from './YamlHydrator'
-import { parseFrontmatter } from './YamlParser'
+import { parseFrontmatter, AUTO_CONTENT_SENTINEL } from './YamlParser'
 import { serializeProject, serializeTask, taskFilePath } from './YamlSerializer'
 import { makeProject, makeTask, type Project, type SavedView, type Task } from '../types'
 
@@ -131,6 +131,76 @@ describe('task round-trip', () => {
     expect(task.assignees).toEqual([])
     expect(task.dependencies).toEqual([])
     expect(task.customFields).toEqual({})
+  })
+
+  // ── Sentinel boundary tests ─────────────────────────────────────────────
+
+  it('preserves user-written Project: [[...]] in the description through round-trip', () => {
+    const project = makeProject('Test', 'Projects/Test.md')
+    const original = makeTask({
+      id: 't-proj-in-desc',
+      description: 'See Project: [[my-note|My Note]] for context.',
+    })
+    const { task } = roundTripTask(original, project)
+    expect(task.description).toBe('See Project: [[my-note|My Note]] for context.')
+  })
+
+  it('preserves user-written ## Subtasks heading through round-trip', () => {
+    const project = makeProject('Test', 'Projects/Test.md')
+    const original = makeTask({
+      id: 't-sub-in-desc',
+      description: '## Subtasks\nNotes about what needs doing.',
+    })
+    const { task } = roundTripTask(original, project)
+    expect(task.description).toBe('## Subtasks\nNotes about what needs doing.')
+  })
+
+  it('writes the sentinel marker between description and auto-generated content', () => {
+    const project = makeProject('Test', 'Projects/Test.md')
+    const task = makeTask({ id: 't-sentinel', description: 'My task.' })
+    const md = serializeTask(task, project, null)
+    expect(md).toContain(AUTO_CONTENT_SENTINEL)
+    const descIdx = md.indexOf('My task.')
+    const sentinelIdx = md.indexOf(AUTO_CONTENT_SENTINEL)
+    const projectIdx = md.indexOf('Project: [[')
+    expect(sentinelIdx).toBeGreaterThan(descIdx)
+    expect(projectIdx).toBeGreaterThan(sentinelIdx)
+  })
+
+  it('round-trips a legacy file without the sentinel via regex fallback, then gains sentinel', () => {
+    const legacyMd = [
+      '---', 'pm-task: true', 'id: "legacy-1"', 'title: "Legacy Task"',
+      'status: "todo"', 'priority: "medium"', '---', '',
+      'User description.', '', 'Project: [[test|Test]]', '',
+      '## Subtasks', '- [ ] [[sub|Sub]]',
+    ].join('\n')
+
+    const { frontmatter, body } = parseFrontmatter(legacyMd)
+    if (!frontmatter) throw new Error('frontmatter missing')
+    const { task } = hydrateTaskFromFile(frontmatter, body, 'Projects/Test_tasks/legacy.md')
+    expect(task.description).toBe('User description.')
+
+    // Re-serialize: output should now contain the sentinel
+    const project = makeProject('Test', 'Projects/Test.md')
+    const reserialized = serializeTask(task, project, null)
+    expect(reserialized).toContain(AUTO_CONTENT_SENTINEL)
+
+    // Second round-trip preserves description via sentinel path
+    const { frontmatter: fm2, body: body2 } = parseFrontmatter(reserialized)
+    if (!fm2) throw new Error('frontmatter missing')
+    const { task: task2 } = hydrateTaskFromFile(fm2, body2, 'Projects/Test_tasks/legacy.md')
+    expect(task2.description).toBe('User description.')
+  })
+
+  it('preserves user Parent: text after sentinel migration round-trip', () => {
+    const project = makeProject('Test', 'Projects/Test.md')
+    const parent = makeTask({ id: 'parent-1', title: 'Parent Task' })
+    const child = makeTask({
+      id: 'child-1',
+      description: 'The Parent: [[guide|Guide]] explains this.',
+    })
+    const { task } = roundTripTask(child, project, parent)
+    expect(task.description).toBe('The Parent: [[guide|Guide]] explains this.')
   })
 })
 
