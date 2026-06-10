@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting, Notice } from 'obsidian'
 import type PMPlugin from './main'
 import { PMSettings, DEFAULT_SETTINGS, makeId } from './types'
 import { flattenTasks } from './store/TaskTreeOps'
+import { sanitizeFilter } from './store/TaskFilter'
 
 export type { PMSettings }
 export { DEFAULT_SETTINGS }
@@ -215,6 +216,8 @@ export class PMSettingTab extends PluginSettingTab {
     const defaultStatus = statuses[0]
     const folder = this.plugin.settings.projectsFolder
     const projects = await this.plugin.store.loadAllProjects(folder)
+    const validStatusIds = statuses.map((s) => s.id)
+    const validPriorityIds = this.plugin.settings.priorities.map((p) => p.id)
     let remapped = 0
     for (const project of projects) {
       const flat = flattenTasks(project.tasks)
@@ -227,10 +230,21 @@ export class PMSettingTab extends PluginSettingTab {
           modified = true
         }
       }
+      for (const sv of project.savedViews) {
+        const { modified: svModified } = sanitizeFilter(sv.filter, validStatusIds, validPriorityIds)
+        if (svModified) modified = true
+      }
       if (modified) {
         await this.plugin.store.saveProject(project)
       }
     }
+
+    // Clean up per-project session filters stored in plugin settings
+    for (const entry of Object.values(this.plugin.settings.projectFilters)) {
+      sanitizeFilter(entry.filter, validStatusIds, validPriorityIds)
+    }
+    await this.plugin.saveSettings()
+
     if (remapped > 0) {
       new Notice(
         `Remapped ${remapped} task${remapped === 1 ? '' : 's'} from '${deletedLabel}' to '${defaultStatus.label}'.`

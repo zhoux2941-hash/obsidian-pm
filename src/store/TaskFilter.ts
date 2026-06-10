@@ -98,3 +98,34 @@ function matchDueDateFilter(task: Task, filter: DueDateFilter, statuses: StatusC
       return true
   }
 }
+
+// ─── Filter sanitization ────────────────────────────────────────────────────
+
+export interface SanitizeResult {
+  modified: boolean
+  removedStatuses: string[]
+  removedPriorities: string[]
+}
+
+/**
+ * Remove status/priority IDs from `filter` that are no longer present in the
+ * current configuration.  Mutates `filter` in place and returns which IDs
+ * were dropped so callers can decide whether to persist or notify the user.
+ */
+export function sanitizeFilter(
+  filter: FilterState,
+  validStatusIds: string[],
+  validPriorityIds: string[]
+): SanitizeResult {
+  const statusSet = new Set(validStatusIds)
+  const prioritySet = new Set(validPriorityIds)
+  const removedStatuses = filter.statuses.filter((id) => !statusSet.has(id))
+  const removedPriorities = filter.priorities.filter((id) => !prioritySet.has(id))
+  if (removedStatuses.length) filter.statuses = filter.statuses.filter((id) => statusSet.has(id))
+  if (removedPriorities.length) filter.priorities = filter.priorities.filter((id) => prioritySet.has(id))
+  return {
+    modified: removedStatuses.length > 0 || removedPriorities.length > 0,
+    removedStatuses,
+    removedPriorities
+  }
+}

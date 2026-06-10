@@ -5,7 +5,8 @@ import {
   applyTaskFilterPromote,
   countActiveFilters,
   isFilterActive,
-  matchesFilter
+  matchesFilter,
+  sanitizeFilter
 } from './TaskFilter'
 import { flattenTasks } from './TaskTreeOps'
 import { DEFAULT_STATUSES, makeDefaultFilter, makeTask, type FilterState, type Task } from '../types'
@@ -196,5 +197,72 @@ describe('applyTaskFilterFlat', () => {
       'a',
       'b'
     ])
+  })
+})
+
+describe('sanitizeFilter', () => {
+  const validStatuses = ['todo', 'in-progress', 'done']
+  const validPriorities = ['critical', 'high', 'medium', 'low']
+
+  it('removes statuses not in validStatusIds', () => {
+    const f = filter({ statuses: ['todo', 'deleted-status', 'in-progress'] })
+    const result = sanitizeFilter(f, validStatuses, validPriorities)
+    expect(f.statuses).toEqual(['todo', 'in-progress'])
+    expect(result.modified).toBe(true)
+    expect(result.removedStatuses).toEqual(['deleted-status'])
+    expect(result.removedPriorities).toEqual([])
+  })
+
+  it('removes priorities not in validPriorityIds', () => {
+    const f = filter({ priorities: ['high', 'unknown' as any] })
+    const result = sanitizeFilter(f, validStatuses, validPriorities)
+    expect(f.priorities).toEqual(['high'])
+    expect(result.modified).toBe(true)
+    expect(result.removedPriorities).toEqual(['unknown'])
+  })
+
+  it('returns modified=false when nothing changes', () => {
+    const f = filter({ statuses: ['todo', 'done'], priorities: ['high'] })
+    const result = sanitizeFilter(f, validStatuses, validPriorities)
+    expect(result.modified).toBe(false)
+    expect(result.removedStatuses).toEqual([])
+    expect(result.removedPriorities).toEqual([])
+    expect(f.statuses).toEqual(['todo', 'done'])
+    expect(f.priorities).toEqual(['high'])
+  })
+
+  it('leaves other filter fields untouched', () => {
+    const f = filter({
+      text: 'search',
+      statuses: ['deleted-one'],
+      assignees: ['Alice'],
+      tags: ['urgent'],
+      dueDateFilter: 'overdue',
+      showArchived: true
+    })
+    sanitizeFilter(f, validStatuses, validPriorities)
+    expect(f.text).toBe('search')
+    expect(f.assignees).toEqual(['Alice'])
+    expect(f.tags).toEqual(['urgent'])
+    expect(f.dueDateFilter).toBe('overdue')
+    expect(f.showArchived).toBe(true)
+  })
+
+  it('handles empty filter arrays as a no-op', () => {
+    const f = filter()
+    const result = sanitizeFilter(f, validStatuses, validPriorities)
+    expect(result.modified).toBe(false)
+    expect(f.statuses).toEqual([])
+    expect(f.priorities).toEqual([])
+  })
+
+  it('removes all entries when none are valid', () => {
+    const f = filter({ statuses: ['gone-a', 'gone-b'], priorities: ['nope' as any] })
+    const result = sanitizeFilter(f, validStatuses, validPriorities)
+    expect(f.statuses).toEqual([])
+    expect(f.priorities).toEqual([])
+    expect(result.modified).toBe(true)
+    expect(result.removedStatuses).toEqual(['gone-a', 'gone-b'])
+    expect(result.removedPriorities).toEqual(['nope'])
   })
 })

@@ -1,6 +1,7 @@
-import { ButtonComponent, ExtraButtonComponent, ItemView, WorkspaceLeaf, TFile, EventRef } from 'obsidian'
+import { ButtonComponent, ExtraButtonComponent, ItemView, WorkspaceLeaf, TFile, EventRef, Notice } from 'obsidian'
 import type PMPlugin from '../main'
 import { Project, ViewMode, FilterState, SavedView, makeDefaultFilter, makeId } from '../types'
+import { sanitizeFilter } from '../store/TaskFilter'
 import { truncateTitle, safeAsync } from '../utils'
 import type { SubView } from './SubView'
 import { TableView } from './table/TableView'
@@ -151,6 +152,12 @@ export class ProjectView extends ItemView {
     if (saved) {
       this.filter = saved.filter
       this.activeSavedViewId = saved.activeSavedViewId
+      const { modified } = sanitizeFilter(
+        this.filter,
+        this.plugin.settings.statuses.map((s) => s.id),
+        this.plugin.settings.priorities.map((p) => p.id)
+      )
+      if (modified) void this.persistFilter()
     } else {
       this.filter = makeDefaultFilter()
       this.activeSavedViewId = null
@@ -223,6 +230,19 @@ export class ProjectView extends ItemView {
       if (!sv) return
       Object.assign(this.filter, sv.filter)
       this.activeSavedViewId = sv.id
+
+      const { modified, removedStatuses, removedPriorities } = sanitizeFilter(
+        this.filter,
+        this.plugin.settings.statuses.map((s) => s.id),
+        this.plugin.settings.priorities.map((p) => p.id)
+      )
+      if (modified) {
+        const total = removedStatuses.length + removedPriorities.length
+        new Notice(`View '${sv.name}': removed ${total} obsolete filter value(s).`)
+        sv.filter = { ...this.filter }
+        void this.plugin.store.saveProject(this.project)
+      }
+
       if (sv.viewMode && sv.viewMode !== this.currentView) {
         this.currentView = sv.viewMode
         this.renderProjectToolbar()
