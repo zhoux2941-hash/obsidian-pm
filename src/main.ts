@@ -10,6 +10,7 @@ import { openProjectModal, openTaskModal, openProjectPicker, openTaskPicker, ope
 import { Notifier } from './components/Notifier'
 import { migrateProjects } from './migration'
 import { safeAsync } from './utils'
+import { resolveActiveFilters } from './store/SavedViewResolver'
 
 export default class PMPlugin extends Plugin {
   settings: PMSettings = { ...DEFAULT_SETTINGS }
@@ -54,6 +55,13 @@ export default class PMPlugin extends Plugin {
       safeAsync(async () => {
         await migrateProjects(this)
         await this.cleanupStaleProjectFilters()
+        // Migrate: scrub any stale status/priority IDs from active project filters
+        const { dirty } = resolveActiveFilters(
+          this.settings.projectFilters,
+          this.settings.statuses,
+          this.settings.priorities
+        )
+        if (dirty) await this.saveSettings()
       })
     )
 

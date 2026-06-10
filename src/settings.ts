@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting, Notice } from 'obsidian'
 import type PMPlugin from './main'
 import { PMSettings, DEFAULT_SETTINGS, makeId } from './types'
 import { flattenTasks } from './store/TaskTreeOps'
+import { resolveSavedViews } from './store/SavedViewResolver'
 
 export type { PMSettings }
 export { DEFAULT_SETTINGS }
@@ -213,9 +214,11 @@ export class PMSettingTab extends PluginSettingTab {
     const statuses = this.plugin.settings.statuses
     if (statuses.length === 0) return
     const defaultStatus = statuses[0]
+    const priorities = this.plugin.settings.priorities
     const folder = this.plugin.settings.projectsFolder
     const projects = await this.plugin.store.loadAllProjects(folder)
     let remapped = 0
+    let viewsAffected = 0
     for (const project of projects) {
       const flat = flattenTasks(project.tasks)
       let modified = false
@@ -227,14 +230,25 @@ export class PMSettingTab extends PluginSettingTab {
           modified = true
         }
       }
+      // Clean saved views that referenced the deleted status or unknown priorities
+      const { dirty: viewsDirty, messages } = resolveSavedViews(project.savedViews, statuses, priorities)
+      if (viewsDirty) {
+        viewsAffected += messages.length
+        modified = true
+      }
       if (modified) {
         await this.plugin.store.saveProject(project)
       }
     }
+    const parts: string[] = []
     if (remapped > 0) {
-      new Notice(
-        `Remapped ${remapped} task${remapped === 1 ? '' : 's'} from '${deletedLabel}' to '${defaultStatus.label}'.`
-      )
+      parts.push(`Remapped ${remapped} task${remapped === 1 ? '' : 's'} from '${deletedLabel}' to '${defaultStatus.label}'`)
+    }
+    if (viewsAffected > 0) {
+      parts.push(`Cleaned ${viewsAffected} saved view${viewsAffected === 1 ? '' : 's'} referencing deleted status`)
+    }
+    if (parts.length) {
+      new Notice(parts.join('. ') + '.')
     }
   }
 

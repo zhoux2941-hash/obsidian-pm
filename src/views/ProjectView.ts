@@ -1,7 +1,8 @@
-import { ButtonComponent, ExtraButtonComponent, ItemView, WorkspaceLeaf, TFile, EventRef } from 'obsidian'
+import { ButtonComponent, ExtraButtonComponent, ItemView, Notice, WorkspaceLeaf, TFile, EventRef } from 'obsidian'
 import type PMPlugin from '../main'
 import { Project, ViewMode, FilterState, SavedView, makeDefaultFilter, makeId } from '../types'
 import { truncateTitle, safeAsync } from '../utils'
+import { resolveFilter, hasDropped, describeDropped } from '../store/SavedViewResolver'
 import type { SubView } from './SubView'
 import { TableView } from './table/TableView'
 import type { TableViewState } from './table/TableView'
@@ -155,6 +156,14 @@ export class ProjectView extends ItemView {
       this.filter = makeDefaultFilter()
       this.activeSavedViewId = null
     }
+    // Resolve stale filter values (deleted/renamed statuses or priorities)
+    const resolution = resolveFilter(this.filter, this.plugin.settings.statuses, this.plugin.settings.priorities)
+    if (hasDropped(resolution)) {
+      const msg = describeDropped(resolution, this.plugin.settings.statuses, this.plugin.settings.priorities)
+      if (msg) new Notice(`Active filter cleaned: ${msg}`)
+      this.filter = resolution.resolved
+      void this.persistFilter()
+    }
   }
 
   private async persistFilter(): Promise<void> {
@@ -223,6 +232,13 @@ export class ProjectView extends ItemView {
       if (!sv) return
       Object.assign(this.filter, sv.filter)
       this.activeSavedViewId = sv.id
+      // Resolve stale filter values from the saved view
+      const resolution = resolveFilter(this.filter, this.plugin.settings.statuses, this.plugin.settings.priorities)
+      if (hasDropped(resolution)) {
+        const msg = describeDropped(resolution, this.plugin.settings.statuses, this.plugin.settings.priorities)
+        if (msg) new Notice(`View "${sv.name}": ${msg}`)
+        Object.assign(this.filter, resolution.resolved)
+      }
       if (sv.viewMode && sv.viewMode !== this.currentView) {
         this.currentView = sv.viewMode
         this.renderProjectToolbar()
