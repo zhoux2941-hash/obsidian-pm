@@ -78,6 +78,9 @@ export function addTaskToTree(tasks: Task[], newTask: Task, parentId: string | n
  * When includeSubtasks is true, the whole subtree is cloned and dependencies
  * that target another node within the subtree are remapped to the new ids;
  * dependencies pointing outside the subtree are preserved as-is.
+ * Descendant titles get ` (copy)` appended for file-path disambiguation;
+ * the root title is left unchanged. All cloned nodes have `archived`
+ * cleared to false.
  */
 export function cloneTaskSubtree(source: Task, includeSubtasks: boolean): Task {
   const idMap = new Map<string, string>()
@@ -86,7 +89,12 @@ export function cloneTaskSubtree(source: Task, includeSubtasks: boolean): Task {
   return clone
 }
 
-function cloneNode(source: Task, includeSubtasks: boolean, idMap: Map<string, string>): Task {
+function cloneNode(
+  source: Task,
+  includeSubtasks: boolean,
+  idMap: Map<string, string>,
+  isRoot: boolean = true
+): Task {
   const now = new Date().toISOString()
   const newId = makeId()
   idMap.set(source.id, newId)
@@ -94,10 +102,14 @@ function cloneNode(source: Task, includeSubtasks: boolean, idMap: Map<string, st
     ...source,
     id: newId,
     filePath: undefined,
+    archived: false,
+    title: isRoot ? source.title : `${source.title} (copy)`,
     createdAt: now,
     updatedAt: now,
     collapsed: false,
-    subtasks: includeSubtasks ? source.subtasks.map((s) => cloneNode(s, true, idMap)) : [],
+    subtasks: includeSubtasks
+      ? source.subtasks.map((s) => cloneNode(s, true, idMap, false))
+      : [],
     dependencies: [...source.dependencies],
     assignees: [...source.assignees],
     tags: [...source.tags],
@@ -108,7 +120,11 @@ function cloneNode(source: Task, includeSubtasks: boolean, idMap: Map<string, st
 }
 
 function remapDeps(task: Task, idMap: Map<string, string>): void {
-  task.dependencies = task.dependencies.map((id) => idMap.get(id) ?? id)
+  const seen = new Set<string>()
+  task.dependencies = task.dependencies
+    .map((id) => idMap.get(id) ?? id)
+    .filter((id) => id !== task.id)
+    .filter((id) => !seen.has(id) && seen.add(id))
   for (const sub of task.subtasks) remapDeps(sub, idMap)
 }
 
