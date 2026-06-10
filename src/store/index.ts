@@ -25,4 +25,14 @@ export {
   matchesFilter
 } from './TaskFilter'
 export { computeSchedule, wouldCreateCycle } from './Scheduler'
+export {
+  applyRenameToProject,
+  applyDeleteFromProject,
+  applyRenameToFilters,
+  applyDeleteFromFilters,
+  propagateGlobalRename,
+  propagateGlobalDelete,
+  diffMemberLists
+} from './MemberPropagation'
+export type { MemberChange, MemberRename, MemberDelete } from './MemberPropagation'
 export { archiveTask, unarchiveTask } from './ArchiveOps'

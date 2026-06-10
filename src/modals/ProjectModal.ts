@@ -4,6 +4,13 @@ import { Project, CustomFieldDef, makeId, makeProject } from '../types'
 import { safeAsync } from '../utils'
 import { Avatar } from '../ui/primitives/Avatar'
 import { COLOR_DANGER } from '../constants'
+import {
+  applyRenameToProject,
+  applyDeleteFromProject,
+  applyRenameToFilters,
+  applyDeleteFromFilters,
+  diffMemberLists
+} from '../store'
 
 const PROJECT_COLORS = [
   '#8b72be',
@@ -31,6 +38,7 @@ const PROJECT_ICONS = ['📋', '🚀', '💡', '🎯', '🔬', '🏗', '📊', '
 export class ProjectModal extends Modal {
   private project: Project
   private isNew: boolean
+  private originalTeamMembers: string[]
 
   constructor(
     app: App,
@@ -42,9 +50,11 @@ export class ProjectModal extends Modal {
     if (existingProject) {
       this.project = JSON.parse(JSON.stringify(existingProject)) as Project
       this.isNew = false
+      this.originalTeamMembers = [...existingProject.teamMembers]
     } else {
       this.project = makeProject('New Project', '')
       this.isNew = true
+      this.originalTeamMembers = []
     }
   }
 
@@ -230,6 +240,27 @@ export class ProjectModal extends Modal {
           if (this.isNew) {
             this.project.filePath = `${this.plugin.settings.projectsFolder}/${title.replace(/[\\/:*?"<>|]/g, '-')}.md`
             await this.plugin.store.ensureFolder(this.plugin.settings.projectsFolder)
+          }
+
+          // Propagate member renames/deletes to task assignees, saved views,
+          // person custom fields, and persisted filters before saving.
+          if (!this.isNew) {
+            const changes = diffMemberLists(this.originalTeamMembers, this.project.teamMembers)
+            let filtersDirty = false
+            for (const change of changes) {
+              if (change.type === 'rename') {
+                applyRenameToProject(this.project, change.oldName, change.newName)
+                if (applyRenameToFilters(
+                  this.plugin.settings.projectFilters, change.oldName, change.newName, this.project.filePath
+                )) filtersDirty = true
+              } else {
+                applyDeleteFromProject(this.project, change.name)
+                if (applyDeleteFromFilters(
+                  this.plugin.settings.projectFilters, change.name, this.project.filePath
+                )) filtersDirty = true
+              }
+            }
+            if (filtersDirty) await this.plugin.saveSettings()
           }
 
           await this.plugin.store.saveProject(this.project)

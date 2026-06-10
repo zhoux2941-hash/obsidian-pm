@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting, Notice } from 'obsidian'
 import type PMPlugin from './main'
 import { PMSettings, DEFAULT_SETTINGS, makeId } from './types'
 import { flattenTasks } from './store/TaskTreeOps'
+import { propagateGlobalRename, propagateGlobalDelete } from './store'
 
 export type { PMSettings }
 export { DEFAULT_SETTINGS }
@@ -196,15 +197,21 @@ export class PMSettingTab extends PluginSettingTab {
       const input = row.createEl('input', { type: 'text', value: m })
       input.placeholder = 'Name'
       input.addEventListener('change', () => {
-        this.plugin.settings.globalTeamMembers[i] = input.value
+        const oldName = this.plugin.settings.globalTeamMembers[i]
+        const newName = input.value
+        if (oldName === newName) return
+        this.plugin.settings.globalTeamMembers[i] = newName
         void this.plugin.saveSettings()
+        void propagateGlobalRename(this.plugin, oldName, newName)
       })
       const del = row.createEl('button', { text: '✕' })
       del.addClass('pm-settings-del')
       del.addEventListener('click', () => {
+        const name = this.plugin.settings.globalTeamMembers[i]
         this.plugin.settings.globalTeamMembers.splice(i, 1)
         void this.plugin.saveSettings()
         this.renderMembersList(container)
+        void propagateGlobalDelete(this.plugin, name)
       })
     })
   }
