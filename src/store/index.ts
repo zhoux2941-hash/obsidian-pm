@@ -26,3 +26,4 @@ export {
 } from './TaskFilter'
 export { computeSchedule, wouldCreateCycle } from './Scheduler'
 export { archiveTask, unarchiveTask } from './ArchiveOps'
+export { cascadeMemberRename, cascadeMemberDelete } from './MemberCascade'

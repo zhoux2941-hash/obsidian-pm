@@ -2,6 +2,7 @@ import { App, PluginSettingTab, Setting, Notice } from 'obsidian'
 import type PMPlugin from './main'
 import { PMSettings, DEFAULT_SETTINGS, makeId } from './types'
 import { flattenTasks } from './store/TaskTreeOps'
+import { cascadeMemberRename, cascadeMemberDelete } from './store/MemberCascade'
 
 export type { PMSettings }
 export { DEFAULT_SETTINGS }
@@ -196,15 +197,24 @@ export class PMSettingTab extends PluginSettingTab {
       const input = row.createEl('input', { type: 'text', value: m })
       input.placeholder = 'Name'
       input.addEventListener('change', () => {
-        this.plugin.settings.globalTeamMembers[i] = input.value
+        const oldName = this.plugin.settings.globalTeamMembers[i]
+        const newName = input.value.trim()
+        this.plugin.settings.globalTeamMembers[i] = newName
         void this.plugin.saveSettings()
+        if (oldName && newName && oldName !== newName) {
+          void this.cascadeGlobalMemberRename(oldName, newName)
+        }
       })
       const del = row.createEl('button', { text: '✕' })
       del.addClass('pm-settings-del')
       del.addEventListener('click', () => {
+        const deletedName = this.plugin.settings.globalTeamMembers[i]
         this.plugin.settings.globalTeamMembers.splice(i, 1)
         void this.plugin.saveSettings()
         this.renderMembersList(container)
+        if (deletedName) {
+          void this.cascadeGlobalMemberDelete(deletedName)
+        }
       })
     })
   }
@@ -235,6 +245,58 @@ export class PMSettingTab extends PluginSettingTab {
       new Notice(
         `Remapped ${remapped} task${remapped === 1 ? '' : 's'} from '${deletedLabel}' to '${defaultStatus.label}'.`
       )
+    }
+  }
+
+  private async cascadeGlobalMemberRename(oldName: string, newName: string): Promise<void> {
+    const folder = this.plugin.settings.projectsFolder
+    const projects = await this.plugin.store.loadAllProjects(folder)
+    let updated = 0
+    for (const project of projects) {
+      if (cascadeMemberRename(project, oldName, newName)) {
+        await this.plugin.store.saveProject(project)
+        updated++
+      }
+    }
+    let filterDirty = false
+    for (const pf of Object.values(this.plugin.settings.projectFilters)) {
+      const idx = pf.filter.assignees.indexOf(oldName)
+      if (idx !== -1) {
+        if (pf.filter.assignees.includes(newName)) {
+          pf.filter.assignees.splice(idx, 1)
+        } else {
+          pf.filter.assignees[idx] = newName
+        }
+        filterDirty = true
+      }
+    }
+    if (filterDirty) await this.plugin.saveSettings()
+    if (updated > 0) {
+      new Notice(`Updated references in ${updated} project${updated === 1 ? '' : 's'}: '${oldName}' → '${newName}'.`)
+    }
+  }
+
+  private async cascadeGlobalMemberDelete(name: string): Promise<void> {
+    const folder = this.plugin.settings.projectsFolder
+    const projects = await this.plugin.store.loadAllProjects(folder)
+    let updated = 0
+    for (const project of projects) {
+      if (cascadeMemberDelete(project, name)) {
+        await this.plugin.store.saveProject(project)
+        updated++
+      }
+    }
+    let filterDirty = false
+    for (const pf of Object.values(this.plugin.settings.projectFilters)) {
+      const idx = pf.filter.assignees.indexOf(name)
+      if (idx !== -1) {
+        pf.filter.assignees.splice(idx, 1)
+        filterDirty = true
+      }
+    }
+    if (filterDirty) await this.plugin.saveSettings()
+    if (updated > 0) {
+      new Notice(`Removed '${name}' from ${updated} project${updated === 1 ? '' : 's'}.`)
     }
   }
 

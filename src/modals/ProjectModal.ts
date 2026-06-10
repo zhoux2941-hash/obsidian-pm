@@ -2,6 +2,7 @@ import { App, ButtonComponent, Modal } from 'obsidian'
 import type PMPlugin from '../main'
 import { Project, CustomFieldDef, makeId, makeProject } from '../types'
 import { safeAsync } from '../utils'
+import { cascadeMemberRename, cascadeMemberDelete } from '../store/MemberCascade'
 import { Avatar } from '../ui/primitives/Avatar'
 import { COLOR_DANGER } from '../constants'
 
@@ -31,6 +32,8 @@ const PROJECT_ICONS = ['📋', '🚀', '💡', '🎯', '🔬', '🏗', '📊', '
 export class ProjectModal extends Modal {
   private project: Project
   private isNew: boolean
+  private pendingRenames: Array<{ oldName: string; newName: string }> = []
+  private pendingDeletes: string[] = []
 
   constructor(
     app: App,
@@ -156,12 +159,23 @@ export class ProjectModal extends Modal {
         })
         input.placeholder = 'Name'
         input.addEventListener('change', () => {
-          this.project.teamMembers[i] = input.value
+          const oldName = this.project.teamMembers[i]
+          const newName = input.value.trim()
+          this.project.teamMembers[i] = newName
+          if (oldName && newName && oldName !== newName) {
+            cascadeMemberRename(this.project, oldName, newName)
+            this.pendingRenames.push({ oldName, newName })
+          }
           renderMembers()
         })
         const rm = row.createEl('button', { text: '✕', cls: 'pm-settings-del' })
         rm.addEventListener('click', () => {
+          const deletedName = this.project.teamMembers[i]
           this.project.teamMembers.splice(i, 1)
+          if (deletedName) {
+            cascadeMemberDelete(this.project, deletedName)
+            this.pendingDeletes.push(deletedName)
+          }
           renderMembers()
         })
       }
@@ -233,6 +247,32 @@ export class ProjectModal extends Modal {
           }
 
           await this.plugin.store.saveProject(this.project)
+
+          // Cascade pending member changes to active project filter
+          const pf = this.plugin.settings.projectFilters[this.project.filePath]
+          if (pf && (this.pendingRenames.length || this.pendingDeletes.length)) {
+            let filterDirty = false
+            for (const { oldName, newName } of this.pendingRenames) {
+              const idx = pf.filter.assignees.indexOf(oldName)
+              if (idx !== -1) {
+                if (pf.filter.assignees.includes(newName)) {
+                  pf.filter.assignees.splice(idx, 1)
+                } else {
+                  pf.filter.assignees[idx] = newName
+                }
+                filterDirty = true
+              }
+            }
+            for (const name of this.pendingDeletes) {
+              const idx = pf.filter.assignees.indexOf(name)
+              if (idx !== -1) {
+                pf.filter.assignees.splice(idx, 1)
+                filterDirty = true
+              }
+            }
+            if (filterDirty) await this.plugin.saveSettings()
+          }
+
           await this.onSave(this.project)
           this.close()
         })
