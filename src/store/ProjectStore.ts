@@ -11,6 +11,7 @@ import {
   cloneTaskSubtree
 } from './TaskTreeOps'
 import { computeSchedule } from './Scheduler'
+import { shouldSpawnRecurrence, spawnNextOccurrence } from './RecurrenceOps'
 import { archiveTask as doArchiveTask, unarchiveTask as doUnarchiveTask } from './ArchiveOps'
 import { parseFrontmatter, FRONTMATTER_KEY, TASK_FRONTMATTER_KEY } from './YamlParser'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile, hydrateTasks } from './YamlHydrator'
@@ -289,6 +290,15 @@ export class ProjectStore {
       const existing = this.app.vault.getAbstractFileByPath(filePath)
       if (existing instanceof TFile) {
         if (existing.path !== previousPath) {
+          if (!previousPath) {
+            // New task with same title as existing file (e.g. recurring task) —
+            // disambiguate by appending a short id suffix
+            const suffixed = filePath.replace(/\.md$/, `-${task.id.slice(0, 8)}.md`)
+            const content = serializeTask(task, project, parentTask, this.getStatuses())
+            await this.app.vault.create(suffixed, content)
+            task.filePath = suffixed
+            return
+          }
           throw new TaskFileNameConflictError(filePath)
         }
         await this.app.vault.modify(existing, content)
@@ -379,13 +389,30 @@ export class ProjectStore {
   }
 
   async updateTask(project: Project, taskId: string, patch: Partial<Task>): Promise<void> {
+    const existing = patch.status !== undefined ? findTask(project.tasks, taskId) : null
+    const oldStatus = existing?.status
     updateTaskInTree(project.tasks, taskId, patch)
+    if (existing && oldStatus !== undefined && patch.status !== undefined && shouldSpawnRecurrence(oldStatus, patch.status as string, existing, this.getStatuses())) {
+      spawnNextOccurrence(project.tasks, existing, this.getStatuses())
+    }
     await this.saveProject(project)
   }
 
   async updateTasks(project: Project, taskIds: string[], patch: Partial<Task>): Promise<void> {
+    const snapshots: { task: Task; oldStatus: string }[] = []
+    if (patch.status !== undefined) {
+      for (const id of taskIds) {
+        const t = findTask(project.tasks, id)
+        if (t) snapshots.push({ task: t, oldStatus: t.status })
+      }
+    }
     for (const id of taskIds) {
       updateTaskInTree(project.tasks, id, patch)
+    }
+    for (const { task, oldStatus } of snapshots) {
+      if (shouldSpawnRecurrence(oldStatus, patch.status as string, task, this.getStatuses())) {
+        spawnNextOccurrence(project.tasks, task, this.getStatuses())
+      }
     }
     await this.saveProject(project)
   }

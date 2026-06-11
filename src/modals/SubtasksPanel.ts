@@ -4,6 +4,7 @@ import type { Task } from '../types'
 import { makeTask } from '../types'
 import { COLOR_MUTED } from '../constants'
 import { getStatusConfig, isTerminalStatus, getCompleteStatusId, getDefaultStatusId } from '../utils'
+import { shouldSpawnRecurrence, computeNextDates, buildNextOccurrence } from '../store/RecurrenceOps'
 
 /**
  * Renders the subtasks section (list + add button) into the given container.
@@ -25,8 +26,17 @@ export function renderSubtasksPanel(container: HTMLElement, task: Task, plugin: 
       const check = row.createEl('input', { type: 'checkbox', cls: 'pm-subtask-checkbox' })
       check.checked = isTerminalStatus(sub.status, statuses)
       check.addEventListener('change', () => {
-        sub.status = check.checked ? getCompleteStatusId(statuses) : getDefaultStatusId(statuses)
+        const oldStatus = sub.status
+        const newStatus = check.checked ? getCompleteStatusId(statuses) : getDefaultStatusId(statuses)
+        sub.status = newStatus
         sub.progress = check.checked ? 100 : 0
+        if (shouldSpawnRecurrence(oldStatus, newStatus, sub, statuses)) {
+          const nextDates = computeNextDates(sub)
+          if (nextDates) {
+            const nextSub = buildNextOccurrence(sub, nextDates)
+            task.subtasks.push(nextSub)
+          }
+        }
         renderSubtasks()
       })
 
