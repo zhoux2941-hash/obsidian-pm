@@ -22,7 +22,8 @@ export {
   applyTaskFilterPromote,
   countActiveFilters,
   isFilterActive,
-  matchesFilter
+  matchesFilter,
+  sanitizeCustomFieldFilter
 } from './TaskFilter'
 export { computeSchedule, wouldCreateCycle } from './Scheduler'
 export { archiveTask, unarchiveTask } from './ArchiveOps'

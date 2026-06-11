@@ -1,4 +1,4 @@
-import type { Task, FilterState, DueDateFilter, StatusConfig } from '../types'
+import type { Task, FilterState, DueDateFilter, StatusConfig, CustomFieldDef, CustomFieldFilterValue } from '../types'
 import type { FlatTask } from './TaskTreeOps'
 import { isTerminalStatus } from '../utils'
 import { Temporal, today, parsePlainDate } from '../dates'
@@ -10,7 +10,8 @@ export function isFilterActive(filter: FilterState): boolean {
     filter.priorities.length ||
     filter.assignees.length ||
     filter.tags.length ||
-    filter.dueDateFilter !== 'any'
+    filter.dueDateFilter !== 'any' ||
+    hasActiveCustomFieldFilter(filter)
   )
 }
 
@@ -23,10 +24,16 @@ export function countActiveFilters(filter: FilterState): number {
   if (filter.tags.length) count++
   if (filter.dueDateFilter !== 'any') count++
   if (filter.showArchived) count++
+  count += countActiveCustomFieldFilters(filter)
   return count
 }
 
-export function matchesFilter(task: Task, filter: FilterState, statuses: StatusConfig[] = []): boolean {
+export function matchesFilter(
+  task: Task,
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): boolean {
   if (task.archived && !filter.showArchived) return false
   if (filter.text) {
     const q = filter.text.toLowerCase()
@@ -47,13 +54,21 @@ export function matchesFilter(task: Task, filter: FilterState, statuses: StatusC
   if (filter.assignees.length && !task.assignees.some((a) => filter.assignees.includes(a))) return false
   if (filter.tags.length && !task.tags.some((t) => filter.tags.includes(t))) return false
   if (filter.dueDateFilter !== 'any' && !matchDueDateFilter(task, filter.dueDateFilter, statuses)) return false
+  if (!matchesCustomFields(task, filter, customFieldDefs)) return false
   return true
 }
 
-export function applyTaskFilter(tasks: Task[], filter: FilterState, statuses: StatusConfig[] = []): Task[] {
+export function applyTaskFilter(
+  tasks: Task[],
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): Task[] {
   return tasks
-    .filter((t) => matchesFilter(t, filter, statuses))
-    .map((t) => (t.subtasks.length ? { ...t, subtasks: applyTaskFilter(t.subtasks, filter, statuses) } : t))
+    .filter((t) => matchesFilter(t, filter, statuses, customFieldDefs))
+    .map((t) =>
+      t.subtasks.length ? { ...t, subtasks: applyTaskFilter(t.subtasks, filter, statuses, customFieldDefs) } : t
+    )
 }
 
 /**
@@ -61,11 +76,18 @@ export function applyTaskFilter(tasks: Task[], filter: FilterState, statuses: St
  * their dropped ancestor. Used by the gantt view so a matching subtask doesn't
  * disappear when its parent doesn't match.
  */
-export function applyTaskFilterPromote(tasks: Task[], filter: FilterState, statuses: StatusConfig[] = []): Task[] {
+export function applyTaskFilterPromote(
+  tasks: Task[],
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): Task[] {
   const result: Task[] = []
   for (const t of tasks) {
-    const filteredSubs = t.subtasks.length ? applyTaskFilterPromote(t.subtasks, filter, statuses) : []
-    if (matchesFilter(t, filter, statuses)) {
+    const filteredSubs = t.subtasks.length
+      ? applyTaskFilterPromote(t.subtasks, filter, statuses, customFieldDefs)
+      : []
+    if (matchesFilter(t, filter, statuses, customFieldDefs)) {
       result.push({ ...t, subtasks: filteredSubs })
     } else {
       result.push(...filteredSubs)
@@ -74,8 +96,13 @@ export function applyTaskFilterPromote(tasks: Task[], filter: FilterState, statu
   return result
 }
 
-export function applyTaskFilterFlat(flat: FlatTask[], filter: FilterState, statuses: StatusConfig[] = []): FlatTask[] {
-  return flat.filter(({ task }) => matchesFilter(task, filter, statuses))
+export function applyTaskFilterFlat(
+  flat: FlatTask[],
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): FlatTask[] {
+  return flat.filter(({ task }) => matchesFilter(task, filter, statuses, customFieldDefs))
 }
 
 function matchDueDateFilter(task: Task, filter: DueDateFilter, statuses: StatusConfig[]): boolean {
@@ -97,4 +124,82 @@ function matchDueDateFilter(task: Task, filter: DueDateFilter, statuses: StatusC
     default:
       return true
   }
+}
+
+// ─── Custom-field helpers ─────────────────────────────────────────────────────
+
+const LIST_CF_TYPES: ReadonlySet<string> = new Set(['select', 'multiselect', 'person'])
+
+function isCfFilterActive(val: CustomFieldFilterValue): boolean {
+  if (val === null || val === undefined) return false
+  if (Array.isArray(val)) return val.length > 0
+  return true // boolean
+}
+
+function hasActiveCustomFieldFilter(filter: FilterState): boolean {
+  if (!filter.customFields) return false
+  return Object.values(filter.customFields).some(isCfFilterActive)
+}
+
+function countActiveCustomFieldFilters(filter: FilterState): number {
+  if (!filter.customFields) return 0
+  return Object.values(filter.customFields).filter(isCfFilterActive).length
+}
+
+function matchesCustomFields(task: Task, filter: FilterState, customFieldDefs: CustomFieldDef[]): boolean {
+  if (!filter.customFields) return true
+  const defsById = new Map(customFieldDefs.map((d) => [d.id, d]))
+  for (const [fieldId, filterVal] of Object.entries(filter.customFields)) {
+    if (filterVal === null || filterVal === undefined) continue
+    const def = defsById.get(fieldId)
+    // Graceful degradation: skip if the field def was deleted or is unknown
+    if (!def) continue
+    const taskVal = task.customFields[fieldId]
+
+    if (def.type === 'checkbox') {
+      if (typeof filterVal !== 'boolean') continue // type mismatch → skip
+      const taskBool = !!taskVal
+      if (taskBool !== filterVal) return false
+    } else if (LIST_CF_TYPES.has(def.type)) {
+      if (!Array.isArray(filterVal) || filterVal.length === 0) continue
+      if (def.type === 'multiselect') {
+        // Task stores string[]
+        const taskArr = Array.isArray(taskVal) ? taskVal : []
+        if (!taskArr.some((v: string) => filterVal.includes(v))) return false
+      } else {
+        // select / person — task stores a single string
+        const taskStr = typeof taskVal === 'string' ? taskVal : ''
+        if (!filterVal.includes(taskStr)) return false
+      }
+    }
+    // Unknown types are silently skipped
+  }
+  return true
+}
+
+/**
+ * Strip entries from `filter.customFields` whose field definition is missing
+ * or whose value shape no longer matches the field type. Returns a new Record
+ * (does not mutate the input).
+ */
+export function sanitizeCustomFieldFilter(
+  customFields: Record<string, CustomFieldFilterValue> | undefined,
+  customFieldDefs: CustomFieldDef[]
+): Record<string, CustomFieldFilterValue> {
+  if (!customFields) return {}
+  const defsById = new Map(customFieldDefs.map((d) => [d.id, d]))
+  const result: Record<string, CustomFieldFilterValue> = {}
+  for (const [fieldId, val] of Object.entries(customFields)) {
+    const def = defsById.get(fieldId)
+    if (!def) continue // field was deleted → drop
+    if (def.type === 'checkbox') {
+      if (typeof val === 'boolean') result[fieldId] = val
+      // else: type mismatch → drop
+    } else if (LIST_CF_TYPES.has(def.type)) {
+      if (Array.isArray(val) && val.length > 0) result[fieldId] = val
+      // else: empty or wrong type → drop
+    }
+    // Other field types (text, number, date, url) are not filterable → drop
+  }
+  return result
 }

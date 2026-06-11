@@ -69,6 +69,11 @@ export interface Project {
   savedViews: SavedView[]
 }
 
+export type CustomFieldFilterValue = string[] | boolean | null
+// string[] → select / multiselect / person (selected values; [] = no filter)
+// boolean  → checkbox (true = checked, false = unchecked)
+// null     → no filter for that field
+
 export interface FilterState {
   text: string
   statuses: TaskStatus[]
@@ -77,6 +82,7 @@ export interface FilterState {
   tags: string[]
   dueDateFilter: DueDateFilter
   showArchived: boolean
+  customFields: Record<string, CustomFieldFilterValue>
 }
 
 export interface SavedView {
@@ -214,6 +220,7 @@ export function makeDefaultFilter(): FilterState {
     assignees: [],
     tags: [],
     dueDateFilter: 'any',
-    showArchived: false
+    showArchived: false,
+    customFields: {}
   }
 }

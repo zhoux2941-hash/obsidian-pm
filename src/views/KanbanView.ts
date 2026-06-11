@@ -49,7 +49,7 @@ export class KanbanView implements SubView {
     const candidates = this.plugin.settings.kanbanShowSubtasks
       ? flattenTasks(this.project.tasks).map((ft) => ft.task)
       : this.project.tasks
-    return candidates.filter((t) => t.status === status && matchesFilter(t, this.filter, this.plugin.settings.statuses))
+    return candidates.filter((t) => t.status === status && matchesFilter(t, this.filter, this.plugin.settings.statuses, this.project.customFields))
   }
 
   private buildCardData(task: Task): KanbanCardData {

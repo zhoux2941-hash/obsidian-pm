@@ -162,7 +162,8 @@ describe('project round-trip', () => {
         assignees: ['Alice'],
         tags: ['design'],
         dueDateFilter: 'overdue',
-        showArchived: false
+        showArchived: false,
+        customFields: {}
       },
       sortKey: 'due',
       sortDir: 'desc'
@@ -171,6 +172,67 @@ describe('project round-trip', () => {
 
     const { project } = roundTripProject(p)
     expect(project.savedViews).toEqual([view])
+  })
+
+  it('preserves saved views with custom-field filters', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    const view: SavedView = {
+      id: 'v2',
+      name: 'Custom filtered',
+      filter: {
+        text: '',
+        statuses: [],
+        priorities: [],
+        assignees: [],
+        tags: [],
+        dueDateFilter: 'any',
+        showArchived: false,
+        customFields: {
+          severity: ['high', 'critical'],
+          blocked: true,
+          owners: ['Alice', 'Bob']
+        }
+      },
+      sortKey: 'status',
+      sortDir: 'asc'
+    }
+    p.savedViews = [view]
+
+    const { project } = roundTripProject(p)
+    expect(project.savedViews).toHaveLength(1)
+    expect(project.savedViews[0].filter.customFields).toEqual({
+      severity: ['high', 'critical'],
+      blocked: true,
+      owners: ['Alice', 'Bob']
+    })
+  })
+
+  it('hydrates saved views with stale custom-field filter entries without crashing', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    // Simulate a saved view with an unknown custom field (deleted field)
+    const view: SavedView = {
+      id: 'v3',
+      name: 'Stale view',
+      filter: {
+        text: '',
+        statuses: [],
+        priorities: [],
+        assignees: [],
+        tags: [],
+        dueDateFilter: 'any',
+        showArchived: false,
+        customFields: { 'deleted-cf-id': ['old-value'] }
+      },
+      sortKey: 'status',
+      sortDir: 'asc'
+    }
+    p.savedViews = [view]
+
+    // Should not throw; stale entries are preserved in the filter object
+    // and will be gracefully skipped at match time
+    const { project } = roundTripProject(p)
+    expect(project.savedViews).toHaveLength(1)
+    expect(project.savedViews[0].filter.customFields).toEqual({ 'deleted-cf-id': ['old-value'] })
   })
 
   it('records taskIds in the frontmatter', () => {

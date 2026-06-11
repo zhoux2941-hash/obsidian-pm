@@ -1,5 +1,14 @@
 import { ButtonComponent, Menu } from 'obsidian'
-import type { Project, FilterState, StatusConfig, PriorityConfig, TaskPriority, DueDateFilter } from '../../../types'
+import type {
+  Project,
+  FilterState,
+  StatusConfig,
+  PriorityConfig,
+  TaskPriority,
+  DueDateFilter,
+  CustomFieldDef,
+  CustomFieldFilterValue
+} from '../../../types'
 import { collectAllAssignees, collectAllTags } from '../../../store'
 import { countActiveFilters } from '../../../store/TaskFilter'
 import { renderFilterDropdown } from '../../FilterDropdown'
@@ -94,9 +103,88 @@ export class FilterRow {
       )
     }
 
+    // ── Custom-field filter pills (select / multiselect / person / checkbox) ──
+    for (const cf of project.customFields) {
+      if (cf.type === 'select' || cf.type === 'multiselect') {
+        this.renderListCustomFieldFilter(cf, cf.options ?? [], notify)
+      } else if (cf.type === 'person') {
+        const members = project.teamMembers ?? []
+        if (members.length) {
+          this.renderListCustomFieldFilter(cf, members, notify)
+        }
+      } else if (cf.type === 'checkbox') {
+        this.renderCheckboxCustomFieldFilter(cf, notify)
+      }
+    }
+
     this.renderDueDatePill(notify)
     this.renderArchivedPill(notify)
     this.renderClearButton()
+  }
+
+  private getListCfSelected(cfId: string): string[] {
+    const val = this.props.filter.customFields[cfId]
+    if (Array.isArray(val)) return val
+    // Initialise on first use so the dropdown can mutate in-place
+    const init: string[] = []
+    this.props.filter.customFields[cfId] = init
+    return init
+  }
+
+  private renderListCustomFieldFilter(cf: CustomFieldDef, options: string[], notify: () => void): void {
+    const { filter } = this.props
+    const selected = this.getListCfSelected(cf.id)
+    const label = cf.icon ? `${cf.icon} ${cf.name}` : cf.name
+    renderFilterDropdown(
+      this.el,
+      label,
+      selected,
+      options.map((o) => ({ id: o, label: o })),
+      (newSelected) => {
+        filter.customFields[cf.id] = newSelected
+        notify()
+      }
+    )
+  }
+
+  private renderCheckboxCustomFieldFilter(cf: CustomFieldDef, notify: () => void): void {
+    const { filter } = this.props
+    const pill = new Pill(this.el)
+    const label = cf.icon ? `${cf.icon} ${cf.name}` : cf.name
+
+    const stateLabel = (val: CustomFieldFilterValue): string => {
+      if (val === true) return `${label}: Yes`
+      if (val === false) return `${label}: No`
+      return label
+    }
+
+    const updatePill = () => {
+      const val = filter.customFields[cf.id]
+      pill.setLabel(stateLabel(val)).setActive(val === true || val === false)
+    }
+    updatePill()
+
+    pill.onClick((e) => {
+      const menu = new Menu()
+      const opts: { value: CustomFieldFilterValue; label: string }[] = [
+        { value: null, label: 'Any' },
+        { value: true, label: 'Checked' },
+        { value: false, label: 'Unchecked' }
+      ]
+      for (const opt of opts) {
+        menu.addItem((item) =>
+          item
+            .setTitle(opt.label)
+            .setChecked(filter.customFields[cf.id] === opt.value)
+            .onClick(() => {
+              filter.customFields[cf.id] = opt.value
+              updatePill()
+              notify()
+            })
+        )
+      }
+      menu.showAtMouseEvent(e)
+    })
   }
 
   private renderDueDatePill(notify: () => void): void {
