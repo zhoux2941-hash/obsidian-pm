@@ -1,5 +1,5 @@
 import { App, Notice, TFile, TFolder, normalizePath } from 'obsidian'
-import type { Project, Task, StatusConfig } from '../types'
+import type { Project, Task, StatusConfig, TaskTemplate } from '../types'
 import { makeProject, makeTask } from '../types'
 import {
   updateTaskInTree,
@@ -10,6 +10,7 @@ import {
   moveTaskInTree,
   cloneTaskSubtree
 } from './TaskTreeOps'
+import { createTemplateFromTask, instantiateTemplate } from './TaskTemplates'
 import { computeSchedule } from './Scheduler'
 import { archiveTask as doArchiveTask, unarchiveTask as doUnarchiveTask } from './ArchiveOps'
 import { parseFrontmatter, FRONTMATTER_KEY, TASK_FRONTMATTER_KEY } from './YamlParser'
@@ -358,6 +359,45 @@ export class ProjectStore {
     moveTaskInTree(project.tasks, copy.id, sourceId, 'after')
     await this.saveProject(project)
     return copy
+  }
+
+  /**
+   * Snapshot a task (optionally with its subtasks) into a reusable, project-level
+   * template stored in the project frontmatter. The snapshot gets its own fresh
+   * ids with internal dependencies self-contained, so it never points back at the
+   * source task. Returns the new template, or null when the source no longer exists.
+   */
+  async saveTaskAsTemplate(
+    project: Project,
+    taskId: string,
+    name: string,
+    includeSubtasks: boolean
+  ): Promise<TaskTemplate | null> {
+    const source = findTask(project.tasks, taskId)
+    if (!source) return null
+    const template = createTemplateFromTask(source, name, includeSubtasks)
+    project.taskTemplates.push(template)
+    await this.saveProject(project)
+    return template
+  }
+
+  /**
+   * Instantiate a stored template into a brand-new task subtree (fresh ids
+   * throughout, internal dependencies remapped to the new ids) and insert it
+   * under parentId — top-level when null. Returns the created task, or null
+   * when the template is missing.
+   */
+  async createTaskFromTemplate(
+    project: Project,
+    templateId: string,
+    parentId: string | null = null
+  ): Promise<Task | null> {
+    const template = project.taskTemplates.find((t) => t.id === templateId)
+    if (!template) return null
+    const instance = instantiateTemplate(template)
+    addTaskToTree(project.tasks, instance, parentId)
+    await this.saveProject(project)
+    return instance
   }
 
   async moveTask(project: Project, taskId: string, newParentId: string | null): Promise<void> {

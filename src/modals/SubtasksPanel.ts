@@ -1,14 +1,16 @@
 import { ButtonComponent } from 'obsidian'
 import type PMPlugin from '../main'
-import type { Task } from '../types'
+import type { Task, Project } from '../types'
 import { makeTask } from '../types'
+import { instantiateTemplate } from '../store'
+import { showTemplateMenu } from '../ui/TemplateMenu'
 import { COLOR_MUTED } from '../constants'
 import { getStatusConfig, isTerminalStatus, getCompleteStatusId, getDefaultStatusId } from '../utils'
 
 /**
  * Renders the subtasks section (list + add button) into the given container.
  */
-export function renderSubtasksPanel(container: HTMLElement, task: Task, plugin: PMPlugin): void {
+export function renderSubtasksPanel(container: HTMLElement, task: Task, plugin: PMPlugin, project: Project): void {
   const subSection = container.createDiv('pm-modal-section')
   const subHeader = subSection.createDiv('pm-modal-section-header')
   subHeader.createEl('h4', { text: `Subtasks (${task.subtasks.length})`, cls: 'pm-modal-section-title' })
@@ -67,4 +69,16 @@ export function renderSubtasksPanel(container: HTMLElement, task: Task, plugin: 
       }
     }, 50)
   })
+
+  const tplBtn = new ButtonComponent(subHeader).setButtonText('From template \u25BE')
+  tplBtn.buttonEl.addClass('pm-subtask-template-btn')
+  tplBtn.buttonEl.addEventListener('click', (ev) =>
+    showTemplateMenu(plugin, project, ev, {
+      parentId: null,
+      onSelect: (tpl) => {
+        task.subtasks.push(instantiateTemplate(tpl))
+      },
+      onCreated: () => renderSubtasks()
+    })
+  )
 }

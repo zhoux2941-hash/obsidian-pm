@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile } from './YamlHydrator'
 import { parseFrontmatter } from './YamlParser'
 import { serializeProject, serializeTask, taskFilePath } from './YamlSerializer'
-import { makeProject, makeTask, type Project, type SavedView, type Task } from '../types'
+import { makeProject, makeTask, makeTaskTemplate, type Project, type SavedView, type TaskTemplate, type Task } from '../types'
 
 function roundTripTask(
   t: Task,
@@ -201,5 +201,41 @@ describe('project round-trip', () => {
     const project = hydrateProjectFromFrontmatter({}, '', 'Projects/Fallback.md', 'Fallback')
     expect(project.title).toBe('Fallback')
     expect(project.id).toBe('Fallback')
+  })
+})
+
+describe('task templates round-trip', () => {
+  it('preserves a template whose task carries subtasks, deps, and rich metadata', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    const childA = makeTask({ id: 'tpl-a', title: 'Child A' })
+    const childB = makeTask({
+      id: 'tpl-b',
+      title: 'Child B',
+      dependencies: ['tpl-a'],
+      assignees: ['Alice'],
+      tags: ['x']
+    })
+    const root: Task = makeTask({
+      id: 'tpl-root',
+      title: 'Template Root',
+      subtasks: [childA, childB],
+      dependencies: ['tpl-a'],
+      recurrence: { interval: 'weekly', every: 2 },
+      timeEstimate: 6,
+      assignees: ['Bob'],
+      tags: ['template'],
+      customFields: { impact: 'high', score: 3 }
+    })
+    const template: TaskTemplate = makeTaskTemplate('Sprint Kickoff', root)
+    p.taskTemplates = [template]
+
+    const { project } = roundTripProject(p)
+    expect(project.taskTemplates).toEqual([template])
+  })
+
+  it('round-trips to an empty array when there are no templates', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    const { project } = roundTripProject(p)
+    expect(project.taskTemplates).toEqual([])
   })
 })

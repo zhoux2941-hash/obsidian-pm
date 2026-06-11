@@ -4,6 +4,7 @@ import type { Project, Task, GanttGranularity, FilterState } from '../../types'
 import { type FlatTask, flattenTasks } from '../../store/TaskTreeOps'
 import { applyTaskFilterPromote } from '../../store/TaskFilter'
 import { openTaskModal } from '../../ui/ModalFactory'
+import { showTemplateMenu } from '../../ui/TemplateMenu'
 import type { SubView } from '../SubView'
 import type { TimelineCfg } from './TimelineConfig'
 import { buildTimelineConfig, dateToX, xToDate, HEADER_HEIGHT, ROW_HEIGHT, LABEL_WIDTH } from './TimelineConfig'
@@ -214,10 +215,19 @@ export class GanttView implements SubView {
     // Add task button
     const addRow = leftBody.createDiv('pm-gantt-label-row pm-gantt-add-row')
     addRow.style.height = `${ROW_HEIGHT}px`
-    const addBtn = addRow.createEl('button', { text: '+ add task', cls: 'pm-gantt-add-task-btn' })
+    const addWrap = addRow.createDiv('pm-add-task-split')
+    const addBtn = addWrap.createEl('button', { text: '+ add task', cls: 'pm-gantt-add-task-btn' })
     addBtn.addEventListener('click', () => {
       openTaskModal(this.plugin, this.project, { onSave: () => this.onRefresh() })
     })
+    const addCaret = addWrap.createEl('button', {
+      text: '\u25BE',
+      cls: 'pm-add-task-caret',
+      attr: { 'aria-label': 'Create from template' }
+    })
+    addCaret.addEventListener('click', (ev) =>
+      showTemplateMenu(this.plugin, this.project, ev, { parentId: null, onCreated: () => this.onRefresh() })
+    )
 
     // Spacer compensates for horizontal scrollbar in the right panel.
     // The scrollbar reduces the right panel's viewport height, letting it

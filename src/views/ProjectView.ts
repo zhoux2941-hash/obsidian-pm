@@ -8,6 +8,7 @@ import type { TableViewState } from './table/TableView'
 import { GanttView } from './gantt/GanttView'
 import { KanbanView } from './KanbanView'
 import { openProjectModal, openTaskModal } from '../ui/ModalFactory'
+import { showTemplateMenu } from '../ui/TemplateMenu'
 import { ViewSwitcher } from '../ui/primitives/ViewSwitcher'
 import { ProjectHeader } from '../ui/composites/ProjectHeader'
 
@@ -339,6 +340,16 @@ export class ProjectView extends ItemView {
           }
         })
       })
+
+    const addTemplateCaret = new ButtonComponent(right).setIcon('chevron-down').setTooltip('Create from template')
+    addTemplateCaret.buttonEl.addClass('pm-add-task-caret')
+    addTemplateCaret.buttonEl.addEventListener('click', (ev) => {
+      if (!this.project) return
+      showTemplateMenu(this.plugin, this.project, ev, {
+        parentId: null,
+        onCreated: () => this.refreshProject()
+      })
+    })
 
     if (this.currentView === 'gantt') {
       new ButtonComponent(right).setButtonText('+ milestone').onClick(() => {

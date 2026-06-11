@@ -3,6 +3,7 @@ import type { Project, FilterState } from '../../types'
 import { type FlatTask, flattenTasks, findTask } from '../../store/TaskTreeOps'
 import { applyTaskFilterFlat, isFilterActive } from '../../store/TaskFilter'
 import { openTaskModal } from '../../ui/ModalFactory'
+import { showTemplateMenu } from '../../ui/TemplateMenu'
 import { compareTask } from './TableFilters'
 import { renderTaskRow, updateSelectedRow, updateSelectAllCheckbox } from './TableRow'
 
@@ -148,10 +149,19 @@ function fillTableBody(ctx: TableContext): void {
   // "Add task" row
   const addRow = tbody.createEl('tr', { cls: 'pm-table-add-row' })
   const addCell = addRow.createEl('td', { attr: { colspan: String(10 + ctx.project.customFields.length) } })
-  const addBtn = addCell.createEl('button', { text: '+ add task', cls: 'pm-table-add-btn' })
+  const addWrap = addCell.createSpan('pm-add-task-split')
+  const addBtn = addWrap.createEl('button', { text: '+ add task', cls: 'pm-table-add-btn' })
   addBtn.addEventListener('click', () => {
     openTaskModal(ctx.plugin, ctx.project, { onSave: () => ctx.onRefresh() })
   })
+  const addCaret = addWrap.createEl('button', {
+    text: '\u25BE',
+    cls: 'pm-add-task-caret',
+    attr: { 'aria-label': 'Create from template' }
+  })
+  addCaret.addEventListener('click', (ev) =>
+    showTemplateMenu(ctx.plugin, ctx.project, ev, { parentId: null, onCreated: () => ctx.onRefresh() })
+  )
 }
 
 export function updateSelectCheckboxes(state: TableState): void {

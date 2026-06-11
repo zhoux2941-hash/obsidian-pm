@@ -2,7 +2,7 @@ import { Menu, Notice } from 'obsidian'
 import type PMPlugin from '../main'
 import type { Task, Project } from '../types'
 import { safeAsync } from '../utils'
-import { openTaskModal, confirmDialog, confirmDuplicateSubtasks } from './ModalFactory'
+import { openTaskModal, confirmDialog, confirmDuplicateSubtasks, promptText } from './ModalFactory'
 
 export interface TaskMenuContext {
   plugin: PMPlugin
@@ -53,6 +53,26 @@ export function buildTaskContextMenu(menu: Menu, task: Task, ctx: TaskMenuContex
             includeSubtasks = choice === 'with-subtasks'
           }
           await ctx.plugin.store.duplicateTask(ctx.project, task.id, includeSubtasks)
+          await ctx.onRefresh()
+        })
+      )
+  )
+  menu.addItem((item) =>
+    item
+      .setTitle('Save as template')
+      .setIcon('layout-template')
+      .onClick(
+        safeAsync(async () => {
+          let includeSubtasks = false
+          if (task.subtasks.length > 0) {
+            const choice = await confirmDuplicateSubtasks(ctx.plugin.app, task.title)
+            if (choice === null) return
+            includeSubtasks = choice === 'with-subtasks'
+          }
+          const name = await promptText(ctx.plugin.app, 'Template name', task.title)
+          if (!name) return
+          await ctx.plugin.store.saveTaskAsTemplate(ctx.project, task.id, name, includeSubtasks)
+          new Notice(`Saved template "${name}"`)
           await ctx.onRefresh()
         })
       )

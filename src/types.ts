@@ -54,6 +54,12 @@ export interface Task {
   archived?: boolean // runtime only — derived from file location in Archive/ subfolder
 }
 
+export interface TaskTemplate {
+  id: string // template's own project-scoped id
+  name: string
+  task: Task // root task subtree; subtasks nested; deps use template-internal ids
+}
+
 export interface Project {
   id: string
   title: string
@@ -67,6 +73,7 @@ export interface Project {
   updatedAt: string
   filePath: string // resolved vault path
   savedViews: SavedView[]
+  taskTemplates: TaskTemplate[]
 }
 
 export interface FilterState {
@@ -202,7 +209,16 @@ export function makeProject(title: string, filePath: string): Project {
     createdAt: now,
     updatedAt: now,
     filePath,
-    savedViews: []
+    savedViews: [],
+    taskTemplates: []
+  }
+}
+
+export function makeTaskTemplate(name: string, task: Task): TaskTemplate {
+  return {
+    id: makeId(),
+    name,
+    task
   }
 }
 

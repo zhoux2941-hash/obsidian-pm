@@ -25,6 +25,7 @@ export function serializeProject(project: Project, statuses: StatusConfig[] = []
     customFields: project.customFields,
     teamMembers: project.teamMembers,
     savedViews: project.savedViews.length ? project.savedViews : [],
+    taskTemplates: project.taskTemplates.length ? project.taskTemplates : [],
     createdAt: project.createdAt,
     updatedAt: project.updatedAt
   }
