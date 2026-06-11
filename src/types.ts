@@ -122,6 +122,8 @@ export interface PMSettings {
   kanbanShowSubtasks: boolean
   saveTaskOnClose: boolean
   projectFilters: Record<string, PerProjectFilter>
+  workweekDays: number[] // 0=Sun, 1=Mon, ..., 6=Sat
+  exceptionHolidays: string[] // YYYY-MM-DD
 }
 
 // ─── Defaults ────────────────────────────────────────────────────────────────
@@ -155,7 +157,9 @@ export const DEFAULT_SETTINGS: PMSettings = {
   notificationLeadDays: 2,
   autoSchedule: true,
   saveTaskOnClose: true,
-  projectFilters: {}
+  projectFilters: {},
+  workweekDays: [1, 2, 3, 4, 5], // Mon–Fri
+  exceptionHolidays: []
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

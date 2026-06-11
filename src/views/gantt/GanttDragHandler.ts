@@ -4,6 +4,7 @@ import type { Project, Task } from '../../types'
 import { safeAsync } from '../../utils'
 import type { TimelineCfg } from './TimelineConfig'
 import { xToDate, getSnapPoints, snapX } from './TimelineConfig'
+import { nextWorkday, prevWorkday, type WorkdayConfig } from '../../dates'
 
 export interface DragState {
   isDragging: boolean
@@ -101,9 +102,15 @@ export function attachDragHandle(
 
       const patch: Partial<Task> = {}
       if (drag.dragSide === 'left') {
-        patch.start = xToDate(cfg, snappedX).toString()
+        let newStart = xToDate(cfg, snappedX)
+        const wc = getWorkdayConfig(plugin)
+        if (wc) newStart = nextWorkday(newStart, wc)
+        patch.start = newStart.toString()
       } else {
-        patch.due = xToDate(cfg, snappedRight).subtract({ days: 1 }).toString()
+        let newDue = xToDate(cfg, snappedRight).subtract({ days: 1 })
+        const wc = getWorkdayConfig(plugin)
+        if (wc) newDue = prevWorkday(newDue, wc)
+        patch.due = newDue.toString()
       }
       try {
         await plugin.store.updateTask(project, taskId, patch)
@@ -127,13 +134,13 @@ export function attachDragHandle(
         redo: async () => {
           await plugin.store.updateTask(project, taskId, redoPatch)
           if (plugin.settings.autoSchedule) {
-            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses)
+            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses, plugin.getWorkdayConfig())
           }
           await onRefresh()
         }
       })
       if (plugin.settings.autoSchedule) {
-        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses)
+        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses, plugin.getWorkdayConfig())
       }
       await onRefresh()
     })
@@ -215,8 +222,18 @@ export function attachBarMove(
       const snappedX = snapX(lastSnappedX, snapPoints, snapThreshold)
       const snappedRight = snapX(snappedX + drag.dragInitialW, snapPoints, snapThreshold)
 
-      const newStart = xToDate(cfg, snappedX)
-      const newEnd = xToDate(cfg, snappedRight).subtract({ days: 1 })
+      let newStart = xToDate(cfg, snappedX)
+      let newEnd = xToDate(cfg, snappedRight).subtract({ days: 1 })
+
+      const wc = getWorkdayConfig(plugin)
+      if (wc) {
+        newStart = nextWorkday(newStart, wc)
+        newEnd = prevWorkday(newEnd, wc)
+        // Ensure end is not before start
+        if (newEnd.toString() < newStart.toString()) {
+          newEnd = newStart
+        }
+      }
 
       const patch: Partial<Task> = {
         start: newStart.toString(),
@@ -242,13 +259,13 @@ export function attachBarMove(
         redo: async () => {
           await plugin.store.updateTask(project, taskId, redoPatch)
           if (plugin.settings.autoSchedule) {
-            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses)
+            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses, plugin.getWorkdayConfig())
           }
           await onRefresh()
         }
       })
       if (plugin.settings.autoSchedule) {
-        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses)
+        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses, plugin.getWorkdayConfig())
       }
       await onRefresh()
     })
@@ -275,6 +292,14 @@ export function attachBarMove(
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
 const HANDLE_W = 8
+
+function getWorkdayConfig(plugin: PMPlugin): WorkdayConfig | undefined {
+  const s = plugin.settings
+  if (!s.workweekDays || s.workweekDays.length === 0) return undefined
+  // If all 7 days are workdays and no exceptions, no snapping needed
+  if (s.workweekDays.length === 7 && (!s.exceptionHolidays || s.exceptionHolidays.length === 0)) return undefined
+  return { workweekDays: s.workweekDays, exceptionHolidays: s.exceptionHolidays ?? [] }
+}
 
 /** Reposition label, handles, progress overlay, and stripe to match new bar x/width during resize. */
 function repositionBarChildren(barGroup: SVGGElement, newX: number, newW: number): void {

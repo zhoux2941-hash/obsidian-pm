@@ -93,7 +93,7 @@ export function handleLinkDotClick(
       return
     }
     if (plugin.settings.autoSchedule) {
-      await plugin.store.scheduleAfterChange(project, successorId, plugin.settings.statuses)
+      await plugin.store.scheduleAfterChange(project, successorId, plugin.settings.statuses, plugin.getWorkdayConfig())
     }
     await onRefresh()
   })()

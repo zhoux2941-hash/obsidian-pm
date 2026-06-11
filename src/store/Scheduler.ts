@@ -1,7 +1,7 @@
 import { Task, StatusConfig } from '../types'
 import { flattenTasks } from './TaskTreeOps'
 import { isTerminalStatus } from '../utils'
-import { Temporal } from '../dates'
+import { Temporal, type WorkdayConfig, nextWorkday, prevWorkday, addWorkdays, countWorkdays } from '../dates'
 
 /* ── Types ─────────────────────────────────────────────────────── */
 
@@ -71,8 +71,16 @@ export function wouldCreateCycle(tasks: Task[], fromId: string, toId: string): b
  *
  * Tasks with status `done` or `cancelled` are skipped — their dates are
  * historically meaningful and should not move.
+ *
+ * When `workdayConfig` is provided, all computed dates snap to valid workdays
+ * (skipping weekends and exception holidays).
  */
-export function computeSchedule(tasks: Task[], changedTaskId?: string, statuses: StatusConfig[] = []): ScheduleResult {
+export function computeSchedule(
+  tasks: Task[],
+  changedTaskId?: string,
+  statuses: StatusConfig[] = [],
+  workdayConfig?: WorkdayConfig
+): ScheduleResult {
   const flat = flattenTasks(tasks).map((ft) => ft.task)
   const taskById = new Map<string, Task>()
   const dependentsOf = new Map<string, string[]>() // depId → [taskIds that depend on it]
@@ -176,7 +184,10 @@ export function computeSchedule(tasks: Task[], changedTaskId?: string, statuses:
     }
     if (!latestDue) continue // no predecessors with due dates
 
-    const earliestStart = addDays(latestDue, 1)
+    let earliestStart = addDays(latestDue, 1)
+    if (workdayConfig) {
+      earliestStart = nextWorkday(Temporal.PlainDate.from(earliestStart), workdayConfig).toString()
+    }
     const currentStart = startOf.get(id) ?? ''
     const currentDue = dueOf.get(id) ?? ''
 
@@ -193,11 +204,23 @@ export function computeSchedule(tasks: Task[], changedTaskId?: string, statuses:
     } else if (currentStart && currentDue) {
       // Has both: preserve duration, shift if needed
       if (currentStart < earliestStart) {
-        // Duration spans from currentStart to currentDue (both inclusive)
-        // so the number of days is daysBetween + 1
-        const duration = daysBetween(currentStart, currentDue) + 1
-        newStart = earliestStart
-        newDue = addDays(earliestStart, duration - 1)
+        if (workdayConfig) {
+          // Preserve workday duration
+          const workdayDuration = countWorkdays(
+            Temporal.PlainDate.from(currentStart),
+            Temporal.PlainDate.from(currentDue),
+            workdayConfig
+          )
+          const snappedStart = nextWorkday(Temporal.PlainDate.from(earliestStart), workdayConfig)
+          newStart = snappedStart.toString()
+          newDue = addWorkdays(snappedStart, Math.max(0, workdayDuration - 1), workdayConfig).toString()
+        } else {
+          // Duration spans from currentStart to currentDue (both inclusive)
+          // so the number of days is daysBetween + 1
+          const duration = daysBetween(currentStart, currentDue) + 1
+          newStart = earliestStart
+          newDue = addDays(earliestStart, duration - 1)
+        }
       }
     } else if (!currentStart && currentDue) {
       // Has only due: shift due if needed (treat as milestone)

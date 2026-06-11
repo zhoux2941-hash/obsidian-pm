@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, computeSchedule, daysBetween, wouldCreateCycle } from './Scheduler'
 import { DEFAULT_STATUSES, makeTask, type StatusConfig, type Task } from '../types'
+import { type WorkdayConfig, isWorkday, nextWorkday, prevWorkday, addWorkdays, countWorkdays } from '../dates'
+import { Temporal } from '../dates'
 
 function task(overrides: Partial<Task> & { id: string }): Task {
   return makeTask({
@@ -181,5 +183,233 @@ describe('computeSchedule', () => {
     const result = computeSchedule(tasks, undefined, statuses)
     expect(result.patches).toEqual([])
     expect(result.cycles).toEqual([])
+  })
+})
+
+/* ── Workday utility tests ──────────────────────────────────────────── */
+
+const weekdayOnly: WorkdayConfig = { workweekDays: [1, 2, 3, 4, 5], exceptionHolidays: [] }
+
+describe('isWorkday', () => {
+  it('returns true for a Monday', () => {
+    // 2026-04-06 is a Monday
+    expect(isWorkday(Temporal.PlainDate.from('2026-04-06'), weekdayOnly)).toBe(true)
+  })
+
+  it('returns false for a Saturday', () => {
+    // 2026-04-04 is a Saturday
+    expect(isWorkday(Temporal.PlainDate.from('2026-04-04'), weekdayOnly)).toBe(false)
+  })
+
+  it('returns false for a Sunday', () => {
+    // 2026-04-05 is a Sunday
+    expect(isWorkday(Temporal.PlainDate.from('2026-04-05'), weekdayOnly)).toBe(false)
+  })
+
+  it('returns false for an exception holiday', () => {
+    const config: WorkdayConfig = { workweekDays: [1, 2, 3, 4, 5], exceptionHolidays: ['2026-04-06'] }
+    expect(isWorkday(Temporal.PlainDate.from('2026-04-06'), config)).toBe(false)
+  })
+})
+
+describe('nextWorkday', () => {
+  it('returns the same date if it is a workday', () => {
+    // 2026-04-06 is a Monday
+    expect(nextWorkday(Temporal.PlainDate.from('2026-04-06'), weekdayOnly).toString()).toBe('2026-04-06')
+  })
+
+  it('skips Saturday to Monday', () => {
+    // 2026-04-04 is a Saturday → next Monday 2026-04-06
+    expect(nextWorkday(Temporal.PlainDate.from('2026-04-04'), weekdayOnly).toString()).toBe('2026-04-06')
+  })
+
+  it('skips Sunday to Monday', () => {
+    // 2026-04-05 is a Sunday → next Monday 2026-04-06
+    expect(nextWorkday(Temporal.PlainDate.from('2026-04-05'), weekdayOnly).toString()).toBe('2026-04-06')
+  })
+
+  it('skips exception holiday to next workday', () => {
+    const config: WorkdayConfig = { workweekDays: [1, 2, 3, 4, 5], exceptionHolidays: ['2026-04-06'] }
+    // 2026-04-06 is Monday but a holiday → next is 2026-04-07 (Tuesday)
+    expect(nextWorkday(Temporal.PlainDate.from('2026-04-06'), config).toString()).toBe('2026-04-07')
+  })
+})
+
+describe('prevWorkday', () => {
+  it('returns the same date if it is a workday', () => {
+    // 2026-04-10 is a Friday
+    expect(prevWorkday(Temporal.PlainDate.from('2026-04-10'), weekdayOnly).toString()).toBe('2026-04-10')
+  })
+
+  it('skips Saturday back to Friday', () => {
+    // 2026-04-04 is a Saturday → prev Friday 2026-04-03
+    expect(prevWorkday(Temporal.PlainDate.from('2026-04-04'), weekdayOnly).toString()).toBe('2026-04-03')
+  })
+
+  it('skips Sunday back to Friday', () => {
+    // 2026-04-05 is a Sunday → prev Friday 2026-04-03
+    expect(prevWorkday(Temporal.PlainDate.from('2026-04-05'), weekdayOnly).toString()).toBe('2026-04-03')
+  })
+})
+
+describe('addWorkdays', () => {
+  it('adds 5 workdays from Monday to next Monday', () => {
+    // 2026-04-06 is Monday + 5 workdays = 2026-04-13 (next Monday)
+    expect(addWorkdays(Temporal.PlainDate.from('2026-04-06'), 5, weekdayOnly).toString()).toBe('2026-04-13')
+  })
+
+  it('adds 1 workday from Friday to Monday', () => {
+    // 2026-04-10 is Friday + 1 workday = 2026-04-13 (Monday)
+    expect(addWorkdays(Temporal.PlainDate.from('2026-04-10'), 1, weekdayOnly).toString()).toBe('2026-04-13')
+  })
+
+  it('subtracts workdays with negative n', () => {
+    // 2026-04-06 is Monday - 1 workday = 2026-04-03 (Friday)
+    expect(addWorkdays(Temporal.PlainDate.from('2026-04-06'), -1, weekdayOnly).toString()).toBe('2026-04-03')
+  })
+})
+
+describe('countWorkdays', () => {
+  it('counts 5 workdays Mon–Fri', () => {
+    expect(
+      countWorkdays(Temporal.PlainDate.from('2026-04-06'), Temporal.PlainDate.from('2026-04-10'), weekdayOnly)
+    ).toBe(5)
+  })
+
+  it('counts 5 workdays across a weekend (Mon–Mon)', () => {
+    // 2026-04-06 (Mon) to 2026-04-13 (Mon) = 6 workdays (Mon-Fri + Mon)
+    expect(
+      countWorkdays(Temporal.PlainDate.from('2026-04-06'), Temporal.PlainDate.from('2026-04-13'), weekdayOnly)
+    ).toBe(6)
+  })
+
+  it('returns 0 when from > to', () => {
+    expect(
+      countWorkdays(Temporal.PlainDate.from('2026-04-10'), Temporal.PlainDate.from('2026-04-06'), weekdayOnly)
+    ).toBe(0)
+  })
+})
+
+/* ── Workday-aware scheduling tests ─────────────────────────────────── */
+
+describe('computeSchedule with workday config', () => {
+  const wc: WorkdayConfig = { workweekDays: [1, 2, 3, 4, 5], exceptionHolidays: [] }
+
+  it('shifts successor to next workday when predecessor ends on Friday', () => {
+    // a ends on Friday 2026-04-10; b should start on Monday 2026-04-13
+    const tasks = [
+      task({ id: 'a', start: '2026-04-06', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-07', due: '2026-04-09', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, wc)
+    const patch = result.patches.find((p) => p.taskId === 'b')
+    expect(patch).toBeDefined()
+    // b's original duration: Mon-Wed = 3 workdays. New start Mon, + 2 workdays = Wed
+    expect(patch!.start).toBe('2026-04-13')
+    expect(patch!.due).toBe('2026-04-15')
+  })
+
+  it('skips weekends when cascading across a chain', () => {
+    // a ends Fri 2026-04-10, b depends on a (1-day task), c depends on b (1-day task)
+    const tasks = [
+      task({ id: 'a', start: '2026-04-06', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-01', due: '2026-04-01', dependencies: ['a'] }),
+      task({ id: 'c', start: '2026-04-02', due: '2026-04-02', dependencies: ['b'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, wc)
+    const b = result.patches.find((p) => p.taskId === 'b')
+    const c = result.patches.find((p) => p.taskId === 'c')
+    // b starts Mon 2026-04-13, due same day (1 workday)
+    expect(b!.start).toBe('2026-04-13')
+    expect(b!.due).toBe('2026-04-13')
+    // c starts Tue 2026-04-14
+    expect(c!.start).toBe('2026-04-14')
+    expect(c!.due).toBe('2026-04-14')
+  })
+
+  it('shifts a milestone to next workday', () => {
+    // a ends Fri 2026-04-10; milestone m depends on a
+    const tasks = [
+      task({ id: 'a', start: '2026-04-06', due: '2026-04-10' }),
+      task({ id: 'm', type: 'milestone', start: '', due: '2026-04-05', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, wc)
+    const patch = result.patches.find((p) => p.taskId === 'm')
+    // Earliest start = day after a's due = Sat 2026-04-11, snapped to Mon 2026-04-13
+    expect(patch!.start).toBe('')
+    expect(patch!.due).toBe('2026-04-13')
+  })
+
+  it('respects exception holidays in scheduling', () => {
+    // 2026-04-13 is Monday but marked as holiday
+    const holidayConfig: WorkdayConfig = { workweekDays: [1, 2, 3, 4, 5], exceptionHolidays: ['2026-04-13'] }
+    const tasks = [
+      task({ id: 'a', start: '2026-04-06', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-07', due: '2026-04-08', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, holidayConfig)
+    const patch = result.patches.find((p) => p.taskId === 'b')
+    // Earliest start = Sat 2026-04-11 → next workday skipping holiday Mon → Tue 2026-04-14
+    expect(patch!.start).toBe('2026-04-14')
+  })
+
+  it('preserves workday duration when shifting a task spanning a weekend', () => {
+    // a ends Fri 2026-04-10
+    // b originally spans Wed 2026-04-01 to Fri 2026-04-03 (3 workdays)
+    const tasks = [
+      task({ id: 'a', start: '2026-03-30', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-01', due: '2026-04-03', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, wc)
+    const patch = result.patches.find((p) => p.taskId === 'b')
+    // b new start: Mon 2026-04-13, 3 workdays → Mon-Wed → due 2026-04-15
+    expect(patch!.start).toBe('2026-04-13')
+    expect(patch!.due).toBe('2026-04-15')
+  })
+
+  it('handles subtask dependencies with workdays', () => {
+    const child = task({ id: 'child', start: '2026-04-01', due: '2026-04-02', dependencies: ['root'] })
+    const tasks = [
+      task({ id: 'root', start: '2026-04-06', due: '2026-04-10', subtasks: [child] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, wc)
+    const patch = result.patches.find((p) => p.taskId === 'child')
+    expect(patch).toBeDefined()
+    // child starts after root ends: Mon 2026-04-13
+    expect(patch!.start).toBe('2026-04-13')
+  })
+
+  it('leaves successor alone when it already starts after predecessor on a workday', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-04-06', due: '2026-04-08' }),
+      task({ id: 'b', start: '2026-04-13', due: '2026-04-15', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, wc)
+    expect(result.patches).toEqual([])
+  })
+
+  it('works without workday config (backwards compatible)', () => {
+    // Without config, behaves exactly as before (calendar days)
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-05', due: '2026-04-08', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses)
+    const patch = result.patches.find((p) => p.taskId === 'b')
+    // Without workday config: earliest start = 2026-04-11 (Saturday), no snapping
+    expect(patch!.start).toBe('2026-04-11')
+    expect(patch!.due).toBe('2026-04-14')
+  })
+
+  it('handles all-7-day workweek with no snapping', () => {
+    const allDays: WorkdayConfig = { workweekDays: [0, 1, 2, 3, 4, 5, 6], exceptionHolidays: [] }
+    const tasks = [
+      task({ id: 'a', start: '2026-04-01', due: '2026-04-10' }),
+      task({ id: 'b', start: '2026-04-05', due: '2026-04-08', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, allDays)
+    const patch = result.patches.find((p) => p.taskId === 'b')
+    // With all days as workdays, same as no config
+    expect(patch!.start).toBe('2026-04-11')
   })
 })

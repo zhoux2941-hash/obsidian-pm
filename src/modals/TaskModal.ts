@@ -120,7 +120,7 @@ export class TaskModal extends Modal {
       await this.plugin.store.updateTask(this.project, this.task.id, this.task)
     }
     if (this.plugin.settings.autoSchedule) {
-      await this.plugin.store.scheduleAfterChange(this.project, this.task.id, this.plugin.settings.statuses)
+      await this.plugin.store.scheduleAfterChange(this.project, this.task.id, this.plugin.settings.statuses, this.plugin.getWorkdayConfig())
     }
     await this.onSave(this.task)
   }

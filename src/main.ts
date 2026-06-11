@@ -10,6 +10,7 @@ import { openProjectModal, openTaskModal, openProjectPicker, openTaskPicker, ope
 import { Notifier } from './components/Notifier'
 import { migrateProjects } from './migration'
 import { safeAsync } from './utils'
+import type { WorkdayConfig } from './dates'
 
 export default class PMPlugin extends Plugin {
   settings: PMSettings = { ...DEFAULT_SETTINGS }
@@ -38,6 +39,18 @@ export default class PMPlugin extends Plugin {
     if (entry) {
       await entry.redo()
       this.undoStack.push(entry)
+    }
+  }
+
+  /** Returns the current workday config, or undefined if all days are workdays with no exceptions. */
+  getWorkdayConfig(): WorkdayConfig | undefined {
+    const s = this.settings
+    if (!s.workweekDays || s.workweekDays.length === 7) {
+      if (!s.exceptionHolidays || s.exceptionHolidays.length === 0) return undefined
+    }
+    return {
+      workweekDays: s.workweekDays ?? [1, 2, 3, 4, 5],
+      exceptionHolidays: s.exceptionHolidays ?? []
     }
   }
 
@@ -150,6 +163,8 @@ export default class PMPlugin extends Plugin {
     if (!saved?.statuses?.length) this.settings.statuses = DEFAULT_SETTINGS.statuses
     if (!saved?.priorities?.length) this.settings.priorities = DEFAULT_SETTINGS.priorities
     if (!this.settings.projectFilters) this.settings.projectFilters = {}
+    if (!this.settings.workweekDays) this.settings.workweekDays = DEFAULT_SETTINGS.workweekDays
+    if (!this.settings.exceptionHolidays) this.settings.exceptionHolidays = DEFAULT_SETTINGS.exceptionHolidays
 
     let migrated = false
     for (const s of this.settings.statuses) {

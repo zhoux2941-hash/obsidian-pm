@@ -1,6 +1,7 @@
 import { App, Notice, TFile, TFolder, normalizePath } from 'obsidian'
 import type { Project, Task, StatusConfig } from '../types'
 import { makeProject, makeTask } from '../types'
+import type { WorkdayConfig } from '../dates'
 import {
   updateTaskInTree,
   deleteTaskFromTree,
@@ -455,8 +456,13 @@ export class ProjectStore {
    * Applies computed date patches and saves.
    * Returns the number of tasks that were adjusted.
    */
-  async scheduleAfterChange(project: Project, changedTaskId?: string, statuses: StatusConfig[] = []): Promise<number> {
-    const { patches } = computeSchedule(project.tasks, changedTaskId, statuses)
+  async scheduleAfterChange(
+    project: Project,
+    changedTaskId?: string,
+    statuses: StatusConfig[] = [],
+    workdayConfig?: WorkdayConfig
+  ): Promise<number> {
+    const { patches } = computeSchedule(project.tasks, changedTaskId, statuses, workdayConfig)
     if (patches.length === 0) return 0
 
     for (const p of patches) {

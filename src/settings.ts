@@ -136,6 +136,51 @@ export class PMSettingTab extends PluginSettingTab {
         })
       )
 
+    // ── Workdays ──────────────────────────────────────────────────────────────
+    new Setting(containerEl).setName('Working days').setHeading()
+
+    new Setting(containerEl)
+      .setName('Workweek days')
+      .setDesc('Select which days of the week are working days. Scheduling and Gantt drag will skip non-working days.')
+
+    const daysContainer = containerEl.createDiv('pm-settings-workdays')
+    const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+    dayLabels.forEach((label, dayIdx) => {
+      const dayToggle = daysContainer.createEl('label', { cls: 'pm-settings-workday-toggle' })
+      const cb = dayToggle.createEl('input', { type: 'checkbox' })
+      cb.checked = this.plugin.settings.workweekDays.includes(dayIdx)
+      dayToggle.createSpan({ text: label })
+      cb.addEventListener('change', () => {
+        const days = this.plugin.settings.workweekDays
+        if (cb.checked) {
+          if (!days.includes(dayIdx)) days.push(dayIdx)
+        } else {
+          const i = days.indexOf(dayIdx)
+          if (i >= 0) days.splice(i, 1)
+        }
+        days.sort()
+        void this.plugin.saveSettings()
+      })
+    })
+
+    new Setting(containerEl)
+      .setName('Exception holidays')
+      .setDesc('Specific dates that are treated as rest days even if they fall on a workweek day.')
+
+    const holidaysContainer = containerEl.createDiv('pm-settings-holidays')
+    this.renderHolidaysList(holidaysContainer)
+
+    new Setting(containerEl).addButton((btn) =>
+      btn
+        .setButtonText('+ add holiday')
+        .setCta()
+        .onClick(() => {
+          this.plugin.settings.exceptionHolidays.push('')
+          void this.plugin.saveSettings()
+          this.renderHolidaysList(holidaysContainer)
+        })
+    )
+
     // ── Team Members ──────────────────────────────────────────────────────────
     new Setting(containerEl).setName('Team members').setHeading()
 
@@ -205,6 +250,26 @@ export class PMSettingTab extends PluginSettingTab {
         this.plugin.settings.globalTeamMembers.splice(i, 1)
         void this.plugin.saveSettings()
         this.renderMembersList(container)
+      })
+    })
+  }
+
+  private renderHolidaysList(container: HTMLElement): void {
+    container.empty()
+    const holidays = this.plugin.settings.exceptionHolidays
+    holidays.forEach((h, i) => {
+      const row = container.createDiv('pm-settings-holiday-row')
+      const input = row.createEl('input', { type: 'date', value: h })
+      input.addEventListener('change', () => {
+        this.plugin.settings.exceptionHolidays[i] = input.value
+        void this.plugin.saveSettings()
+      })
+      const del = row.createEl('button', { text: '✕' })
+      del.addClass('pm-settings-del')
+      del.addEventListener('click', () => {
+        this.plugin.settings.exceptionHolidays.splice(i, 1)
+        void this.plugin.saveSettings()
+        this.renderHolidaysList(container)
       })
     })
   }

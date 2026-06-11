@@ -134,7 +134,7 @@ export function renderTaskRow(
     urgency: overdue ? 'overdue' : isNear ? 'near' : 'normal',
     onSave: async (val) => {
       await ctx.plugin.store.updateTask(ctx.project, task.id, { due: val })
-      await ctx.plugin.store.scheduleAfterChange(ctx.project, task.id, ctx.plugin.settings.statuses)
+      await ctx.plugin.store.scheduleAfterChange(ctx.project, task.id, ctx.plugin.settings.statuses, ctx.plugin.getWorkdayConfig())
       await ctx.onRefresh()
     }
   })
