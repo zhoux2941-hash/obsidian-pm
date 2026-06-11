@@ -13,6 +13,7 @@ export type BulkAction =
   | { type: 'set-priority'; priority: TaskPriority }
   | { type: 'set-assignee'; assignee: string }
   | { type: 'set-tag'; tag: string }
+  | { type: 'remove-tag'; tag: string }
   | { type: 'set-due-date'; due: string }
   | { type: 'set-progress'; progress: number }
   | { type: 'set-parent'; parentId: string }
@@ -124,6 +125,24 @@ function updateBarContent(bar: HTMLElement, ctx: TableContext, onAction: (a: Bul
     menu.addItem((item) => item.setTitle('Clear tags').onClick(() => onAction({ type: 'set-tag', tag: '' })))
     menu.showAtMouseEvent(e)
   })
+
+  // Remove tag button — only shows tags that exist on at least one selected task
+  const selectedForTags = [...ctx.state.selectedTaskIds]
+    .map((id) => findTask(ctx.project.tasks, id))
+    .filter(Boolean) as Task[]
+  const tagsOnSelected = new Set<string>()
+  for (const t of selectedForTags) {
+    for (const tag of t.tags) tagsOnSelected.add(tag)
+  }
+  if (tagsOnSelected.size > 0) {
+    new ButtonComponent(left).setButtonText('Remove tag').onClick((e) => {
+      const menu = new Menu()
+      for (const t of [...tagsOnSelected].sort()) {
+        menu.addItem((item) => item.setTitle(t).onClick(() => onAction({ type: 'remove-tag', tag: t })))
+      }
+      menu.showAtMouseEvent(e)
+    })
+  }
 
   // Due Date button
   new ButtonComponent(left).setButtonText('Set due date').onClick((e) => {
