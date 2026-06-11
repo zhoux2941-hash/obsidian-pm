@@ -26,3 +26,11 @@ export {
 } from './TaskFilter'
 export { computeSchedule, wouldCreateCycle } from './Scheduler'
 export { archiveTask, unarchiveTask } from './ArchiveOps'
+export {
+  computeNextDates,
+  shouldGenerateNextOccurrence,
+  exceedsEndDate,
+  createNextOccurrence,
+  maybeGenerateNextOccurrence
+} from './RecurrenceEngine'
+export type { NextDates } from './RecurrenceEngine'

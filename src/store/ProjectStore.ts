@@ -11,6 +11,7 @@ import {
   cloneTaskSubtree
 } from './TaskTreeOps'
 import { computeSchedule } from './Scheduler'
+import { maybeGenerateNextOccurrence } from './RecurrenceEngine'
 import { archiveTask as doArchiveTask, unarchiveTask as doUnarchiveTask } from './ArchiveOps'
 import { parseFrontmatter, FRONTMATTER_KEY, TASK_FRONTMATTER_KEY } from './YamlParser'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile, hydrateTasks } from './YamlHydrator'
@@ -379,14 +380,61 @@ export class ProjectStore {
   }
 
   async updateTask(project: Project, taskId: string, patch: Partial<Task>): Promise<void> {
+    // Capture old status BEFORE mutation (for recurrence idempotency check)
+    const taskBefore = findTask(project.tasks, taskId)
+    const oldStatus = taskBefore?.status
+
     updateTaskInTree(project.tasks, taskId, patch)
+
+    // Check recurrence: only when a status change is in the patch
+    if (patch.status) {
+      const taskAfter = findTask(project.tasks, taskId)
+      if (taskAfter) {
+        const nextOccurrence = maybeGenerateNextOccurrence(
+          taskAfter, oldStatus, patch.status, this.getStatuses()
+        )
+        if (nextOccurrence) {
+          const parentId = flattenTasks(project.tasks)
+            .find((f) => f.task.id === taskId)?.parentId ?? null
+          addTaskToTree(project.tasks, nextOccurrence, parentId)
+          moveTaskInTree(project.tasks, nextOccurrence.id, taskId, 'after')
+        }
+      }
+    }
+
     await this.saveProject(project)
   }
 
   async updateTasks(project: Project, taskIds: string[], patch: Partial<Task>): Promise<void> {
+    // Capture old statuses BEFORE mutation
+    const oldStatuses = new Map<string, string>()
+    for (const id of taskIds) {
+      const t = findTask(project.tasks, id)
+      if (t) oldStatuses.set(id, t.status)
+    }
+
     for (const id of taskIds) {
       updateTaskInTree(project.tasks, id, patch)
     }
+
+    // Check recurrence for each task (only on status change)
+    if (patch.status) {
+      for (const id of taskIds) {
+        const taskAfter = findTask(project.tasks, id)
+        if (!taskAfter) continue
+        const oldStatus = oldStatuses.get(id)
+        const nextOccurrence = maybeGenerateNextOccurrence(
+          taskAfter, oldStatus, patch.status, this.getStatuses()
+        )
+        if (nextOccurrence) {
+          const parentId = flattenTasks(project.tasks)
+            .find((f) => f.task.id === id)?.parentId ?? null
+          addTaskToTree(project.tasks, nextOccurrence, parentId)
+          moveTaskInTree(project.tasks, nextOccurrence.id, id, 'after')
+        }
+      }
+    }
+
     await this.saveProject(project)
   }
 
