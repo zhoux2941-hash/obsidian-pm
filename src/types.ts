@@ -5,7 +5,8 @@ export type TaskStatus = string
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
 export type GanttGranularity = 'day' | 'week' | 'month' | 'quarter'
 export type GanttWeekLabel = 'weekNumber' | 'dateRange' | 'both'
-export type ViewMode = 'table' | 'gantt' | 'kanban'
+export type ViewMode = 'table' | 'gantt' | 'kanban' | 'calendar'
+export type CalendarViewMode = 'month' | 'week'
 export type DueDateFilter = 'any' | 'overdue' | 'this-week' | 'this-month' | 'no-date'
 export type TaskType = 'task' | 'milestone' | 'subtask'
 
@@ -120,6 +121,7 @@ export interface PMSettings {
   notificationLeadDays: number
   autoSchedule: boolean
   kanbanShowSubtasks: boolean
+  calendarViewMode: CalendarViewMode
   saveTaskOnClose: boolean
   projectFilters: Record<string, PerProjectFilter>
 }
@@ -151,6 +153,7 @@ export const DEFAULT_SETTINGS: PMSettings = {
   priorities: DEFAULT_PRIORITIES,
   globalTeamMembers: [],
   kanbanShowSubtasks: false,
+  calendarViewMode: 'month',
   notificationsEnabled: true,
   notificationLeadDays: 2,
   autoSchedule: true,
