@@ -111,6 +111,9 @@ export class TableView implements SubView {
             await this.bulkAddToArray(ids, 'tags', action.tag)
           }
           break
+        case 'remove-tag':
+          await this.bulkRemoveFromArray(ids, 'tags', action.tag)
+          break
         case 'set-due-date':
           await this.plugin.store.updateTasks(this.project, ids, { due: action.due })
           if (this.plugin.settings.autoSchedule) {
@@ -156,6 +159,16 @@ export class TableView implements SubView {
       new Notice('Bulk action failed. Please try again.')
       await this.onRefresh()
     }
+  }
+
+  private async bulkRemoveFromArray(ids: string[], field: 'assignees' | 'tags', value: string): Promise<void> {
+    for (const id of ids) {
+      const task = findTask(this.project.tasks, id)
+      if (task && task[field].includes(value)) {
+        task[field] = task[field].filter((v) => v !== value)
+      }
+    }
+    await this.plugin.store.saveProject(this.project)
   }
 
   private async bulkAddToArray(ids: string[], field: 'assignees' | 'tags', value: string): Promise<void> {

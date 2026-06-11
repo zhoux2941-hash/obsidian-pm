@@ -164,6 +164,18 @@ export function collectAllTags(tasks: Task[]): string[] {
   return [...set].filter(Boolean).sort()
 }
 
+/** Collect all unique tags from specific tasks (by id) in the tree */
+export function collectTagsForTaskIds(tasks: Task[], ids: string[]): string[] {
+  const set = new Set<string>()
+  for (const id of ids) {
+    const task = findTask(tasks, id)
+    if (task) {
+      for (const tag of task.tags) set.add(tag)
+    }
+  }
+  return [...set].filter(Boolean).sort()
+}
+
 /** Sum all logged hours for a task */
 export function totalLoggedHours(task: Task): number {
   if (!task.timeLogs?.length) return 0

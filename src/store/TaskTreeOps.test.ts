@@ -3,6 +3,7 @@ import {
   addTaskToTree,
   collectAllAssignees,
   collectAllTags,
+  collectTagsForTaskIds,
   deleteTaskFromTree,
   filterArchived,
   findTask,
@@ -194,6 +195,37 @@ describe('collectAllTags', () => {
       task({ id: 'b', subtasks: [task({ id: 'b1', tags: ['bar', 'baz'] })] })
     ]
     expect(collectAllTags(tasks)).toEqual(['bar', 'baz', 'foo'])
+  })
+})
+
+describe('collectTagsForTaskIds', () => {
+  it('collects tags only from the specified task ids', () => {
+    const tasks = [
+      task({ id: 'a', tags: ['foo', 'bar'] }),
+      task({ id: 'b', tags: ['baz'] }),
+      task({ id: 'c', tags: ['foo', 'qux'] })
+    ]
+    expect(collectTagsForTaskIds(tasks, ['a', 'c'])).toEqual(['bar', 'foo', 'qux'])
+  })
+
+  it('returns empty array when no ids match', () => {
+    const tasks = [task({ id: 'a', tags: ['foo'] })]
+    expect(collectTagsForTaskIds(tasks, ['missing'])).toEqual([])
+  })
+
+  it('deduplicates tags across selected tasks', () => {
+    const tasks = [
+      task({ id: 'a', tags: ['shared'] }),
+      task({ id: 'b', tags: ['shared', 'unique'] })
+    ]
+    expect(collectTagsForTaskIds(tasks, ['a', 'b'])).toEqual(['shared', 'unique'])
+  })
+
+  it('finds nested tasks by id', () => {
+    const tasks = [
+      task({ id: 'a', subtasks: [task({ id: 'a1', tags: ['nested-tag'] })] })
+    ]
+    expect(collectTagsForTaskIds(tasks, ['a1'])).toEqual(['nested-tag'])
   })
 })
 

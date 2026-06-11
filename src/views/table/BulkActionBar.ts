@@ -1,6 +1,6 @@
 import { ButtonComponent, ExtraButtonComponent, Menu } from 'obsidian'
 import type { Task, TaskStatus, TaskPriority } from '../../types'
-import { findTask, flattenTasks, collectAllAssignees, collectAllTags } from '../../store'
+import { findTask, flattenTasks, collectAllAssignees, collectAllTags, collectTagsForTaskIds } from '../../store'
 import { formatBadgeText } from '../../utils'
 import { today } from '../../dates'
 import { promptText } from '../../ui/ModalFactory'
@@ -13,6 +13,7 @@ export type BulkAction =
   | { type: 'set-priority'; priority: TaskPriority }
   | { type: 'set-assignee'; assignee: string }
   | { type: 'set-tag'; tag: string }
+  | { type: 'remove-tag'; tag: string }
   | { type: 'set-due-date'; due: string }
   | { type: 'set-progress'; progress: number }
   | { type: 'set-parent'; parentId: string }
@@ -120,6 +121,19 @@ function updateBarContent(bar: HTMLElement, ctx: TableContext, onAction: (a: Bul
         if (tag) onAction({ type: 'set-tag', tag })
       })
     )
+
+    // Remove tag section
+    const selectedIds = [...ctx.state.selectedTaskIds]
+    const selectedTags = collectTagsForTaskIds(ctx.project.tasks, selectedIds)
+    if (selectedTags.length > 0) {
+      menu.addSeparator()
+      for (const t of selectedTags) {
+        menu.addItem((item) =>
+          item.setTitle(`Remove: ${t}`).onClick(() => onAction({ type: 'remove-tag', tag: t }))
+        )
+      }
+    }
+
     menu.addSeparator()
     menu.addItem((item) => item.setTitle('Clear tags').onClick(() => onAction({ type: 'set-tag', tag: '' })))
     menu.showAtMouseEvent(e)
