@@ -2,8 +2,8 @@ import { Notice } from 'obsidian'
 import type { Task } from '../../types'
 import { openTaskModal } from '../../ui/ModalFactory'
 import { COLOR_ACCENT } from '../../constants'
-import { svgEl, getStatusConfig, safeAsync } from '../../utils'
-import { parsePlainDate } from '../../dates'
+import { svgEl, getStatusConfig, safeAsync, workdayConfigFromSettings } from '../../utils'
+import { parsePlainDate, snapToWorkingDay } from '../../dates'
 import {
   ROW_HEIGHT,
   HEADER_HEIGHT,
@@ -283,7 +283,8 @@ function renderEmptyRowClickTarget(g: SVGGElement, task: Task, row: number, ctx:
       const svgRect = ctx.svgEl.getBoundingClientRect()
       const rawX = e.clientX - svgRect.left
       const snapped = snapX(rawX, snapPoints, snapThreshold)
-      const iso = xToDate(ctx.cfg, snapped).toString()
+      const wdCfg = workdayConfigFromSettings(ctx.plugin.settings)
+      const iso = snapToWorkingDay(xToDate(ctx.cfg, snapped), wdCfg).toString()
 
       try {
         await ctx.plugin.store.updateTask(ctx.project, task.id, { start: iso, due: iso })
@@ -293,7 +294,7 @@ function renderEmptyRowClickTarget(g: SVGGElement, task: Task, row: number, ctx:
         return
       }
       if (ctx.plugin.settings.autoSchedule) {
-        await ctx.plugin.store.scheduleAfterChange(ctx.project, task.id, ctx.plugin.settings.statuses)
+        await ctx.plugin.store.scheduleAfterChange(ctx.project, task.id, ctx.plugin.settings.statuses, wdCfg)
       }
       await ctx.onRefresh()
     })

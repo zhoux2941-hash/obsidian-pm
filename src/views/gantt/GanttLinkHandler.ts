@@ -1,7 +1,7 @@
 import { Notice } from 'obsidian'
 import type PMPlugin from '../../main'
 import type { Project, Task } from '../../types'
-import { safeAsync } from '../../utils'
+import { safeAsync, workdayConfigFromSettings } from '../../utils'
 
 export interface LinkState {
   active: boolean
@@ -93,7 +93,7 @@ export function handleLinkDotClick(
       return
     }
     if (plugin.settings.autoSchedule) {
-      await plugin.store.scheduleAfterChange(project, successorId, plugin.settings.statuses)
+      await plugin.store.scheduleAfterChange(project, successorId, plugin.settings.statuses, workdayConfigFromSettings(plugin.settings))
     }
     await onRefresh()
   })()

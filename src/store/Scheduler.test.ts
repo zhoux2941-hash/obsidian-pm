@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, computeSchedule, daysBetween, wouldCreateCycle } from './Scheduler'
 import { DEFAULT_STATUSES, makeTask, type StatusConfig, type Task } from '../types'
+import type { WorkdayConfig } from '../dates'
 
 function task(overrides: Partial<Task> & { id: string }): Task {
   return makeTask({
@@ -181,5 +182,91 @@ describe('computeSchedule', () => {
     const result = computeSchedule(tasks, undefined, statuses)
     expect(result.patches).toEqual([])
     expect(result.cycles).toEqual([])
+  })
+})
+
+// Anchor week (2026-01-01 is a Thursday):
+//   01-05 Mon, 01-06 Tue, 01-07 Wed, 01-08 Thu, 01-09 Fri, 01-10 Sat, 01-11 Sun, 01-12 Mon
+describe('computeSchedule with working days', () => {
+  const mf: WorkdayConfig = { workingWeekdays: [1, 2, 3, 4, 5], restDays: [] }
+
+  it('shifts a successor onto Monday when the predecessor ends on Friday', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-01-05', due: '2026-01-09' }),
+      task({ id: 'b', start: '2026-01-05', due: '2026-01-06', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, mf)
+    const b = result.patches.find((p) => p.taskId === 'b')
+    // Earliest start = first working day after Fri = Mon 01-12; 2-working-day span → Tue 01-13.
+    expect(b).toEqual({ taskId: 'b', start: '2026-01-12', due: '2026-01-13' })
+  })
+
+  it('preserves a working-day duration across a weekend', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-01-05', due: '2026-01-08' }),
+      // b occupies 5 working days (Mon..Fri).
+      task({ id: 'b', start: '2026-01-05', due: '2026-01-09', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, mf)
+    const b = result.patches.find((p) => p.taskId === 'b')
+    // Starts Fri 01-09, stays 5 working days skipping the weekend → Thu 01-15.
+    expect(b).toEqual({ taskId: 'b', start: '2026-01-09', due: '2026-01-15' })
+  })
+
+  it('shifts a milestone onto a working day', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-01-05', due: '2026-01-09' }),
+      task({ id: 'm', type: 'milestone', start: '', due: '2026-01-05', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, mf)
+    const m = result.patches.find((p) => p.taskId === 'm')
+    expect(m).toEqual({ taskId: 'm', start: '', due: '2026-01-12' })
+  })
+
+  it('cascades along a chain over working days', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-01-05', due: '2026-01-09' }),
+      task({ id: 'b', start: '2026-01-05', due: '2026-01-06', dependencies: ['a'] }),
+      task({ id: 'c', start: '2026-01-05', due: '2026-01-06', dependencies: ['b'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, mf)
+    const b = result.patches.find((p) => p.taskId === 'b')
+    const c = result.patches.find((p) => p.taskId === 'c')
+    expect(b).toEqual({ taskId: 'b', start: '2026-01-12', due: '2026-01-13' })
+    // c starts the first working day after b's new due (Tue) → Wed 01-14, 2-day span → Thu 01-15.
+    expect(c).toEqual({ taskId: 'c', start: '2026-01-14', due: '2026-01-15' })
+  })
+
+  it('skips a rest day when scheduling', () => {
+    const cfg: WorkdayConfig = { workingWeekdays: [1, 2, 3, 4, 5], restDays: ['2026-01-09'] }
+    const tasks = [
+      task({ id: 'a', start: '2026-01-05', due: '2026-01-08' }),
+      task({ id: 'b', start: '2026-01-05', due: '2026-01-06', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, cfg)
+    const b = result.patches.find((p) => p.taskId === 'b')
+    // Thu +1 working day skips the Fri rest day and the weekend → Mon 01-12.
+    expect(b).toEqual({ taskId: 'b', start: '2026-01-12', due: '2026-01-13' })
+  })
+
+  it('does not crash when due is before start (reverse boundary)', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-01-05', due: '2026-01-09' }),
+      task({ id: 'b', start: '2026-01-20', due: '2026-01-10', dependencies: ['a'] })
+    ]
+    const result = computeSchedule(tasks, undefined, statuses, mf)
+    // b already starts well after the earliest working start → untouched.
+    expect(result.patches).toEqual([])
+  })
+
+  it('does not skip weekends when no working-day config is given (default all-7)', () => {
+    const tasks = [
+      task({ id: 'a', start: '2026-01-05', due: '2026-01-09' }),
+      task({ id: 'b', start: '2026-01-05', due: '2026-01-06', dependencies: ['a'] })
+    ]
+    // No cfg → default treats every day as a working day, so start lands on Saturday.
+    const result = computeSchedule(tasks, undefined, statuses)
+    const b = result.patches.find((p) => p.taskId === 'b')
+    expect(b).toEqual({ taskId: 'b', start: '2026-01-10', due: '2026-01-11' })
   })
 })

@@ -1,5 +1,5 @@
 import { Menu } from 'obsidian'
-import { getStatusConfig, isTaskOverdue, isTerminalStatus, safeAsync, stringifyCustomValue } from '../../utils'
+import { getStatusConfig, isTaskOverdue, isTerminalStatus, safeAsync, stringifyCustomValue, workdayConfigFromSettings } from '../../utils'
 import { totalLoggedHours } from '../../store/TaskTreeOps'
 import { today, parsePlainDate } from '../../dates'
 import { COLOR_ACCENT } from '../../constants'
@@ -134,7 +134,7 @@ export function renderTaskRow(
     urgency: overdue ? 'overdue' : isNear ? 'near' : 'normal',
     onSave: async (val) => {
       await ctx.plugin.store.updateTask(ctx.project, task.id, { due: val })
-      await ctx.plugin.store.scheduleAfterChange(ctx.project, task.id, ctx.plugin.settings.statuses)
+      await ctx.plugin.store.scheduleAfterChange(ctx.project, task.id, ctx.plugin.settings.statuses, workdayConfigFromSettings(ctx.plugin.settings))
       await ctx.onRefresh()
     }
   })

@@ -1,9 +1,10 @@
 import { Notice } from 'obsidian'
 import type PMPlugin from '../../main'
 import type { Project, Task } from '../../types'
-import { safeAsync } from '../../utils'
+import { safeAsync, workdayConfigFromSettings } from '../../utils'
 import type { TimelineCfg } from './TimelineConfig'
 import { xToDate, getSnapPoints, snapX } from './TimelineConfig'
+import { snapToWorkingDay, addWorkingDays, workingDaysInSpan } from '../../dates'
 
 export interface DragState {
   isDragging: boolean
@@ -99,11 +100,12 @@ export function attachDragHandle(
       const oldStart = drag.dragTask.start
       const oldDue = drag.dragTask.due
 
+      const wdCfg = workdayConfigFromSettings(plugin.settings)
       const patch: Partial<Task> = {}
       if (drag.dragSide === 'left') {
-        patch.start = xToDate(cfg, snappedX).toString()
+        patch.start = snapToWorkingDay(xToDate(cfg, snappedX), wdCfg, 1).toString()
       } else {
-        patch.due = xToDate(cfg, snappedRight).subtract({ days: 1 }).toString()
+        patch.due = snapToWorkingDay(xToDate(cfg, snappedRight).subtract({ days: 1 }), wdCfg, -1).toString()
       }
       try {
         await plugin.store.updateTask(project, taskId, patch)
@@ -127,13 +129,13 @@ export function attachDragHandle(
         redo: async () => {
           await plugin.store.updateTask(project, taskId, redoPatch)
           if (plugin.settings.autoSchedule) {
-            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses)
+            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses, workdayConfigFromSettings(plugin.settings))
           }
           await onRefresh()
         }
       })
       if (plugin.settings.autoSchedule) {
-        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses)
+        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses, workdayConfigFromSettings(plugin.settings))
       }
       await onRefresh()
     })
@@ -215,8 +217,12 @@ export function attachBarMove(
       const snappedX = snapX(lastSnappedX, snapPoints, snapThreshold)
       const snappedRight = snapX(snappedX + drag.dragInitialW, snapPoints, snapThreshold)
 
-      const newStart = xToDate(cfg, snappedX)
-      const newEnd = xToDate(cfg, snappedRight).subtract({ days: 1 })
+      const wdCfg = workdayConfigFromSettings(plugin.settings)
+      const rawStart = xToDate(cfg, snappedX)
+      const rawEnd = xToDate(cfg, snappedRight).subtract({ days: 1 })
+      const newStart = snapToWorkingDay(rawStart, wdCfg, 1)
+      const duration = Math.max(1, workingDaysInSpan(rawStart, rawEnd, wdCfg))
+      const newEnd = addWorkingDays(newStart, duration - 1, wdCfg)
 
       const patch: Partial<Task> = {
         start: newStart.toString(),
@@ -242,13 +248,13 @@ export function attachBarMove(
         redo: async () => {
           await plugin.store.updateTask(project, taskId, redoPatch)
           if (plugin.settings.autoSchedule) {
-            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses)
+            await plugin.store.scheduleAfterChange(project, taskId, plugin.settings.statuses, workdayConfigFromSettings(plugin.settings))
           }
           await onRefresh()
         }
       })
       if (plugin.settings.autoSchedule) {
-        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses)
+        await plugin.store.scheduleAfterChange(project, drag.dragTask.id, plugin.settings.statuses, workdayConfigFromSettings(plugin.settings))
       }
       await onRefresh()
     })

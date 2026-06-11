@@ -150,6 +150,8 @@ export default class PMPlugin extends Plugin {
     if (!saved?.statuses?.length) this.settings.statuses = DEFAULT_SETTINGS.statuses
     if (!saved?.priorities?.length) this.settings.priorities = DEFAULT_SETTINGS.priorities
     if (!this.settings.projectFilters) this.settings.projectFilters = {}
+    if (!Array.isArray(this.settings.workingWeekdays)) this.settings.workingWeekdays = DEFAULT_SETTINGS.workingWeekdays
+    if (!Array.isArray(this.settings.restDays)) this.settings.restDays = DEFAULT_SETTINGS.restDays
 
     let migrated = false
     for (const s of this.settings.statuses) {

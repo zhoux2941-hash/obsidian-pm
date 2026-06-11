@@ -119,6 +119,8 @@ export interface PMSettings {
   notificationsEnabled: boolean
   notificationLeadDays: number
   autoSchedule: boolean
+  workingWeekdays: number[] // ISO weekday numbers that count as working days (1=Mon..7=Sun)
+  restDays: string[] // exception rest days that are never working days, YYYY-MM-DD
   kanbanShowSubtasks: boolean
   saveTaskOnClose: boolean
   projectFilters: Record<string, PerProjectFilter>
@@ -154,6 +156,8 @@ export const DEFAULT_SETTINGS: PMSettings = {
   notificationsEnabled: true,
   notificationLeadDays: 2,
   autoSchedule: true,
+  workingWeekdays: [1, 2, 3, 4, 5],
+  restDays: [],
   saveTaskOnClose: true,
   projectFilters: {}
 }

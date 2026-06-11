@@ -1,6 +1,6 @@
 import { Notice } from 'obsidian'
-import type { Task, StatusConfig, PriorityConfig, TaskPriority } from './types'
-import { today, parsePlainDate, Temporal } from './dates'
+import type { Task, StatusConfig, PriorityConfig, TaskPriority, PMSettings } from './types'
+import { today, parsePlainDate, Temporal, type WorkdayConfig } from './dates'
 
 /** Deterministic HSL color from a string (e.g. assignee name) */
 export function stringToColor(s: string): string {
@@ -27,6 +27,11 @@ export function formatDateLong(iso: string): string {
 export function isTerminalStatus(status: string, statuses: StatusConfig[]): boolean {
   const cfg = statuses.find((s) => s.id === status)
   return cfg ? cfg.complete : false
+}
+
+/** Extract the working-day scheduling config from plugin settings. */
+export function workdayConfigFromSettings(settings: PMSettings): WorkdayConfig {
+  return { workingWeekdays: settings.workingWeekdays, restDays: settings.restDays }
 }
 
 /** Returns the default status id (first in the list) */

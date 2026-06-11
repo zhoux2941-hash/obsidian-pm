@@ -136,6 +136,50 @@ export class PMSettingTab extends PluginSettingTab {
         })
       )
 
+    new Setting(containerEl)
+      .setName('Working days')
+      .setDesc('Days scheduling treats as working days. Dependent dates and gantt drags skip non-working days.')
+
+    const weekdaysRow = containerEl.createDiv('pm-settings-weekdays')
+    const WEEKDAY_LABELS: [number, string][] = [
+      [1, 'Mon'],
+      [2, 'Tue'],
+      [3, 'Wed'],
+      [4, 'Thu'],
+      [5, 'Fri'],
+      [6, 'Sat'],
+      [7, 'Sun']
+    ]
+    for (const [iso, label] of WEEKDAY_LABELS) {
+      const dayLabel = weekdaysRow.createEl('label', { cls: 'pm-settings-weekday' })
+      const cb = dayLabel.createEl('input', { type: 'checkbox' })
+      cb.checked = this.plugin.settings.workingWeekdays.includes(iso)
+      dayLabel.createSpan({ text: label })
+      cb.addEventListener('change', () => {
+        const set = new Set(this.plugin.settings.workingWeekdays)
+        if (cb.checked) set.add(iso)
+        else set.delete(iso)
+        this.plugin.settings.workingWeekdays = [...set].sort((a, b) => a - b)
+        void this.plugin.saveSettings()
+      })
+    }
+
+    new Setting(containerEl).setName('Rest days').setDesc('Specific dates (holidays) that are never working days.')
+
+    const restDaysContainer = containerEl.createDiv('pm-settings-rest-days')
+    this.renderRestDaysList(restDaysContainer)
+
+    new Setting(containerEl).addButton((btn) =>
+      btn
+        .setButtonText('+ add rest day')
+        .setCta()
+        .onClick(() => {
+          this.plugin.settings.restDays.push('')
+          void this.plugin.saveSettings()
+          this.renderRestDaysList(restDaysContainer)
+        })
+    )
+
     // ── Team Members ──────────────────────────────────────────────────────────
     new Setting(containerEl).setName('Team members').setHeading()
 
@@ -205,6 +249,26 @@ export class PMSettingTab extends PluginSettingTab {
         this.plugin.settings.globalTeamMembers.splice(i, 1)
         void this.plugin.saveSettings()
         this.renderMembersList(container)
+      })
+    })
+  }
+
+  private renderRestDaysList(container: HTMLElement): void {
+    container.empty()
+    const restDays = this.plugin.settings.restDays
+    restDays.forEach((d, i) => {
+      const row = container.createDiv('pm-settings-rest-day-row')
+      const input = row.createEl('input', { type: 'date', value: d })
+      input.addEventListener('change', () => {
+        this.plugin.settings.restDays[i] = input.value
+        void this.plugin.saveSettings()
+      })
+      const del = row.createEl('button', { text: '✕' })
+      del.addClass('pm-settings-del')
+      del.addEventListener('click', () => {
+        this.plugin.settings.restDays.splice(i, 1)
+        void this.plugin.saveSettings()
+        this.renderRestDaysList(container)
       })
     })
   }

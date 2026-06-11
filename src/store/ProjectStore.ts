@@ -11,6 +11,7 @@ import {
   cloneTaskSubtree
 } from './TaskTreeOps'
 import { computeSchedule } from './Scheduler'
+import type { WorkdayConfig } from '../dates'
 import { archiveTask as doArchiveTask, unarchiveTask as doUnarchiveTask } from './ArchiveOps'
 import { parseFrontmatter, FRONTMATTER_KEY, TASK_FRONTMATTER_KEY } from './YamlParser'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile, hydrateTasks } from './YamlHydrator'
@@ -455,8 +456,13 @@ export class ProjectStore {
    * Applies computed date patches and saves.
    * Returns the number of tasks that were adjusted.
    */
-  async scheduleAfterChange(project: Project, changedTaskId?: string, statuses: StatusConfig[] = []): Promise<number> {
-    const { patches } = computeSchedule(project.tasks, changedTaskId, statuses)
+  async scheduleAfterChange(
+    project: Project,
+    changedTaskId?: string,
+    statuses: StatusConfig[] = [],
+    cfg: WorkdayConfig = { workingWeekdays: [1, 2, 3, 4, 5, 6, 7], restDays: [] }
+  ): Promise<number> {
+    const { patches } = computeSchedule(project.tasks, changedTaskId, statuses, cfg)
     if (patches.length === 0) return 0
 
     for (const p of patches) {

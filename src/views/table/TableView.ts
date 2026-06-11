@@ -3,7 +3,7 @@ import { confirmDialog } from '../../ui/ModalFactory'
 import type PMPlugin from '../../main'
 import type { Project, FilterState } from '../../types'
 import { findTask } from '../../store/TaskTreeOps'
-import { safeAsync } from '../../utils'
+import { safeAsync, workdayConfigFromSettings } from '../../utils'
 import type { SubView } from '../SubView'
 import { renderTable, refreshTableBody, handleTableKeyDown } from './TableRenderer'
 import type { SortKey, SortDir, TableState } from './TableRenderer'
@@ -115,7 +115,7 @@ export class TableView implements SubView {
           await this.plugin.store.updateTasks(this.project, ids, { due: action.due })
           if (this.plugin.settings.autoSchedule) {
             for (const id of ids) {
-              await this.plugin.store.scheduleAfterChange(this.project, id, this.plugin.settings.statuses)
+              await this.plugin.store.scheduleAfterChange(this.project, id, this.plugin.settings.statuses, workdayConfigFromSettings(this.plugin.settings))
             }
           }
           break
