@@ -5,7 +5,8 @@ export type TaskStatus = string
 export type TaskPriority = 'critical' | 'high' | 'medium' | 'low'
 export type GanttGranularity = 'day' | 'week' | 'month' | 'quarter'
 export type GanttWeekLabel = 'weekNumber' | 'dateRange' | 'both'
-export type ViewMode = 'table' | 'gantt' | 'kanban'
+export type ViewMode = 'table' | 'gantt' | 'kanban' | 'calendar'
+export type CalendarMode = 'month' | 'week'
 export type DueDateFilter = 'any' | 'overdue' | 'this-week' | 'this-month' | 'no-date'
 export type TaskType = 'task' | 'milestone' | 'subtask'
 
@@ -91,6 +92,8 @@ export interface SavedView {
 export interface PerProjectFilter {
   filter: FilterState
   activeSavedViewId: string | null
+  viewMode?: ViewMode
+  calendar?: { mode: CalendarMode; anchor: string } // anchor = YYYY-MM-DD
 }
 
 export interface StatusConfig {
@@ -111,6 +114,7 @@ export interface PriorityConfig {
 export interface PMSettings {
   projectsFolder: string
   defaultView: ViewMode
+  defaultCalendarView: CalendarMode
   ganttGranularity: GanttGranularity
   ganttWeekLabel: GanttWeekLabel
   statuses: StatusConfig[]
@@ -145,6 +149,7 @@ export const DEFAULT_PRIORITIES: PriorityConfig[] = [
 export const DEFAULT_SETTINGS: PMSettings = {
   projectsFolder: 'Projects',
   defaultView: 'table',
+  defaultCalendarView: 'month',
   ganttGranularity: 'week',
   ganttWeekLabel: 'weekNumber',
   statuses: DEFAULT_STATUSES,

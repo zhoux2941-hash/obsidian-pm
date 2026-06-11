@@ -41,9 +41,24 @@ export class PMSettingTab extends PluginSettingTab {
           .addOption('table', 'Table')
           .addOption('gantt', 'Gantt')
           .addOption('kanban', 'Board')
+          .addOption('calendar', 'Calendar')
           .setValue(this.plugin.settings.defaultView)
           .onChange(async (v) => {
             this.plugin.settings.defaultView = v as PMSettings['defaultView']
+            await this.plugin.saveSettings()
+          })
+      )
+
+    new Setting(containerEl)
+      .setName('Default calendar view')
+      .setDesc('Month or week layout when opening the calendar.')
+      .addDropdown((dd) =>
+        dd
+          .addOption('month', 'Month')
+          .addOption('week', 'Week')
+          .setValue(this.plugin.settings.defaultCalendarView)
+          .onChange(async (v) => {
+            this.plugin.settings.defaultCalendarView = v as PMSettings['defaultCalendarView']
             await this.plugin.saveSettings()
           })
       )

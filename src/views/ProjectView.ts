@@ -10,6 +10,13 @@ import { KanbanView } from './KanbanView'
 import { openProjectModal, openTaskModal } from '../ui/ModalFactory'
 import { ViewSwitcher } from '../ui/primitives/ViewSwitcher'
 import { ProjectHeader } from '../ui/composites/ProjectHeader'
+import { CalendarView } from './calendar/CalendarView'
+import {
+  defaultCalendarState,
+  parseCalendarState,
+  serializeCalendarState,
+  type CalendarViewState
+} from './calendar/CalendarState'
 
 export const PM_PROJECT_VIEW_TYPE = 'pm-project'
 
@@ -27,6 +34,7 @@ export class ProjectView extends ItemView {
   activeSavedViewId: string | null = null
   private subview: SubView | null = null
   private savedTableViewState: TableViewState | null = null
+  private calendarState!: CalendarViewState
   private toolbarEl!: HTMLElement
   private headerEl!: HTMLElement
   private bodyEl!: HTMLElement
@@ -40,6 +48,7 @@ export class ProjectView extends ItemView {
     super(leaf)
     this.plugin = plugin
     this.currentView = plugin.settings.defaultView
+    this.calendarState = defaultCalendarState(plugin.settings)
     this.navigation = false
   }
 
@@ -151,9 +160,14 @@ export class ProjectView extends ItemView {
     if (saved) {
       this.filter = saved.filter
       this.activeSavedViewId = saved.activeSavedViewId
+      if (saved.viewMode) this.currentView = saved.viewMode
+      this.calendarState = saved.calendar
+        ? parseCalendarState(saved.calendar)
+        : defaultCalendarState(this.plugin.settings)
     } else {
       this.filter = makeDefaultFilter()
       this.activeSavedViewId = null
+      this.calendarState = defaultCalendarState(this.plugin.settings)
     }
   }
 
@@ -161,7 +175,9 @@ export class ProjectView extends ItemView {
     if (!this.filePath) return
     this.plugin.settings.projectFilters[this.filePath] = {
       filter: this.filter,
-      activeSavedViewId: this.activeSavedViewId
+      activeSavedViewId: this.activeSavedViewId,
+      viewMode: this.currentView,
+      calendar: serializeCalendarState(this.calendarState)
     }
     await this.plugin.saveSettings()
   }
@@ -318,12 +334,14 @@ export class ProjectView extends ItemView {
       options: [
         { id: 'table', icon: 'table', label: 'Table' },
         { id: 'gantt', icon: 'git-fork', label: 'Gantt' },
-        { id: 'kanban', icon: 'layout-dashboard', label: 'Board' }
+        { id: 'kanban', icon: 'layout-dashboard', label: 'Board' },
+        { id: 'calendar', icon: 'calendar', label: 'Calendar' }
       ],
       active: this.currentView,
       onChange: (mode) => {
         this.currentView = mode
         this.renderCurrentView()
+        void this.persistFilter()
       }
     })
 
@@ -340,7 +358,7 @@ export class ProjectView extends ItemView {
         })
       })
 
-    if (this.currentView === 'gantt') {
+    if (this.currentView === 'gantt' || this.currentView === 'calendar') {
       new ButtonComponent(right).setButtonText('+ milestone').onClick(() => {
         if (!this.project) return
         openTaskModal(this.plugin, this.project, {
@@ -414,6 +432,20 @@ export class ProjectView extends ItemView {
       }
       case 'kanban':
         this.subview = new KanbanView(this.bodyEl, this.project, this.plugin, () => this.refreshProject(), this.filter)
+        break
+      case 'calendar':
+        this.subview = new CalendarView(
+          this.bodyEl,
+          this.project,
+          this.plugin,
+          () => this.refreshProject(),
+          this.filter,
+          this.calendarState,
+          (s) => {
+            this.calendarState = s
+            void this.persistFilter()
+          }
+        )
         break
     }
     this.subview?.render()

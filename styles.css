@@ -1967,3 +1967,240 @@ body.pm-resize-active, body.pm-resize-active * { cursor: col-resize !important; 
   color: var(--text-normal, #2b3438);
 }
 
+/* ─────────────────────────────────────────────────────────────────────────
+   Calendar view
+   ───────────────────────────────────────────────────────────────────────── */
+.pm-calendar-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Toolbar: month/week toggle + ‹ today › nav */
+.pm-calendar-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 4px 12px;
+  flex-shrink: 0;
+}
+.pm-calendar-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.pm-calendar-nav-btn,
+.pm-calendar-today-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--pm-border);
+  background: var(--pm-surface-raised);
+  color: var(--pm-text);
+  border-radius: var(--pm-radius-sm);
+  cursor: pointer;
+  padding: 2px 8px;
+  line-height: 1.4;
+}
+.pm-calendar-nav-btn {
+  width: 28px;
+  font-size: 16px;
+}
+.pm-calendar-nav-btn:hover,
+.pm-calendar-today-btn:hover {
+  background: var(--pm-bg3);
+  border-color: var(--pm-accent);
+  color: var(--pm-accent);
+}
+.pm-calendar-nav-label {
+  min-width: 168px;
+  text-align: center;
+  font-weight: 600;
+  color: var(--pm-text);
+}
+
+/* Body + grid */
+.pm-calendar-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.pm-calendar-weekday-header {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border: 1px solid var(--pm-border);
+  border-bottom: none;
+  border-radius: var(--pm-radius) var(--pm-radius) 0 0;
+  background: var(--pm-surface-raised);
+  flex-shrink: 0;
+}
+.pm-calendar-weekday {
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pm-text-muted);
+  text-align: left;
+}
+.pm-calendar-grid {
+  border: 1px solid var(--pm-border);
+  border-radius: 0 0 var(--pm-radius) var(--pm-radius);
+  overflow: hidden;
+}
+.pm-calendar-grid--week {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+/* Week row = 7 day-cells with an absolutely-positioned event layer on top */
+.pm-calendar-week-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border-bottom: 1px solid var(--pm-border);
+}
+.pm-calendar-week-row:last-child {
+  border-bottom: none;
+}
+.pm-calendar-week-row--week {
+  flex: 1;
+  min-height: 0;
+  border-bottom: none;
+}
+.pm-calendar-day-cell {
+  min-height: 96px;
+  border-right: 1px solid var(--pm-border);
+  padding: 4px;
+}
+.pm-calendar-day-cell:last-child {
+  border-right: none;
+}
+.pm-calendar-week-row--week .pm-calendar-day-cell {
+  min-height: 0;
+}
+.pm-calendar-day-cell--outside {
+  background: var(--pm-bg2);
+}
+.pm-calendar-day-cell--today {
+  background: var(--pm-accent-light);
+}
+.pm-calendar-day-cell--drop {
+  background: color-mix(in srgb, var(--pm-accent) 12%, transparent);
+  box-shadow: inset 0 0 0 2px var(--pm-accent);
+}
+.pm-calendar-day-number {
+  display: inline-block;
+  font-size: 12px;
+  color: var(--pm-text-muted);
+  padding: 1px 3px;
+  line-height: 1.2;
+}
+.pm-calendar-day-cell--outside .pm-calendar-day-number {
+  color: var(--pm-text-faint);
+}
+.pm-calendar-day-cell--today .pm-calendar-day-number {
+  color: var(--pm-accent);
+  font-weight: 700;
+}
+
+/* Event layer: a 7-col grid stacked over the day cells. It must not eat
+   pointer events or it would block the cells' drop targets — only the bars
+   themselves are interactive. */
+.pm-calendar-week-events {
+  position: absolute;
+  inset: 0;
+  top: 24px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  grid-auto-rows: 22px;
+  row-gap: 2px;
+  padding: 0 2px;
+  pointer-events: none;
+}
+.pm-calendar-week-row--week .pm-calendar-week-events {
+  top: 4px;
+}
+
+/* Task bars: priority-tinted spanning blocks with continuation rounding */
+.pm-calendar-event-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  margin: 0 2px;
+  padding: 0 6px;
+  height: 20px;
+  border-radius: var(--pm-radius-sm);
+  border-left: 3px solid var(--pm-bar-color, var(--pm-accent));
+  background: color-mix(in srgb, var(--pm-bar-color, var(--pm-accent)) 20%, var(--pm-bg));
+  cursor: pointer;
+  overflow: hidden;
+}
+.pm-calendar-event-bar:hover {
+  background: color-mix(in srgb, var(--pm-bar-color, var(--pm-accent)) 32%, var(--pm-bg));
+}
+.pm-calendar-event-bar--continues-left {
+  margin-left: 0;
+  border-left: none;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.pm-calendar-event-bar--continues-right {
+  margin-right: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.pm-calendar-event-bar--overdue {
+  border-left-color: var(--pm-danger);
+  background: color-mix(in srgb, var(--pm-danger) 20%, var(--pm-bg));
+}
+.pm-calendar-event-bar--overdue.pm-calendar-event-bar--continues-left {
+  box-shadow: inset 3px 0 0 var(--pm-danger);
+}
+.pm-calendar-event-bar-title {
+  font-size: 11px;
+  color: var(--pm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Milestones: single-column diamond marker + label */
+.pm-calendar-milestone {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 2px;
+  padding: 0 4px;
+  height: 20px;
+  cursor: pointer;
+  overflow: hidden;
+}
+.pm-calendar-milestone-marker {
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  background: var(--pm-accent);
+}
+.pm-calendar-milestone-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pm-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pm-calendar-milestone--overdue .pm-calendar-milestone-marker {
+  background: var(--pm-danger);
+}
+.pm-calendar-milestone--overdue .pm-calendar-milestone-label {
+  color: var(--pm-danger);
+}
+
