@@ -1,9 +1,12 @@
 import { App, ButtonComponent, Modal } from 'obsidian'
 import type PMPlugin from '../main'
-import { Project, CustomFieldDef, makeId, makeProject } from '../types'
+import { Project, CustomFieldDef, makeId, makeProject, makeTemplate } from '../types'
 import { safeAsync } from '../utils'
 import { Avatar } from '../ui/primitives/Avatar'
 import { COLOR_DANGER } from '../constants'
+import { taskToTemplate } from '../store/TemplateOps'
+import { findTask, flattenTasks } from '../store/TaskTreeOps'
+import { TaskPickerModal } from './PickerModals'
 
 const PROJECT_COLORS = [
   '#8b72be',
@@ -208,6 +211,63 @@ export class ProjectModal extends Modal {
     }
     renderCFs()
 
+    // ── Task templates ───────────────────────────────────────────────────────
+    const tmplSection = el.createDiv('pm-modal-section')
+    const tmplHeader = tmplSection.createDiv('pm-modal-section-header')
+    tmplHeader.createSpan({ text: 'Task templates', cls: 'pm-modal-subheading' })
+    tmplHeader.createSpan({ text: 'Reusable task groups', cls: 'pm-modal-hint' })
+
+    const tmplList = tmplSection.createDiv('pm-tmpl-list')
+    const renderTemplates = () => {
+      tmplList.empty()
+      for (let i = 0; i < this.project.templates.length; i++) {
+        const tmpl = this.project.templates[i]
+        const row = tmplList.createDiv('pm-tmpl-row')
+
+        const nameInput = row.createEl('input', {
+          type: 'text',
+          value: tmpl.name,
+          cls: 'pm-input pm-tmpl-name'
+        })
+        nameInput.placeholder = 'Template name'
+        nameInput.addEventListener('change', () => {
+          this.project.templates[i].name = nameInput.value
+        })
+
+        if (tmpl.subtasks.length) {
+          row.createSpan({ text: `${tmpl.subtasks.length} subtasks`, cls: 'pm-tmpl-count' })
+        }
+
+        const rmBtn = row.createEl('button', { text: '✕', cls: 'pm-settings-del' })
+        rmBtn.addEventListener('click', () => {
+          this.project.templates.splice(i, 1)
+          renderTemplates()
+        })
+      }
+
+      const btnRow = tmplList.createDiv('pm-tmpl-btn-row')
+
+      const addTmplBtn = btnRow.createEl('button', {
+        text: '+ add blank template',
+        cls: 'pm-prop-add-btn'
+      })
+      addTmplBtn.addEventListener('click', () => {
+        this.project.templates.push(makeTemplate())
+        renderTemplates()
+      })
+
+      if (flattenTasks(this.project.tasks).length > 0) {
+        const fromTaskBtn = btnRow.createEl('button', {
+          text: '+ from existing task',
+          cls: 'pm-prop-add-btn'
+        })
+        fromTaskBtn.addEventListener('click', () => {
+          this.showTaskPickerForTemplate(renderTemplates)
+        })
+      }
+    }
+    renderTemplates()
+
     // ── Footer ────────────────────────────────────────────────────────────────
     const footer = el.createDiv('pm-modal-footer')
     footer.createDiv('pm-footer-spacer')
@@ -237,6 +297,16 @@ export class ProjectModal extends Modal {
           this.close()
         })
       )
+  }
+
+  private showTaskPickerForTemplate(onDone: () => void): void {
+    const flat = flattenTasks(this.project.tasks)
+    const allTasks = flat.map((f) => f.task)
+    new TaskPickerModal(this.app, allTasks, (task) => {
+      const tmpl = taskToTemplate(task)
+      this.project.templates.push(tmpl)
+      onDone()
+    }, 'Pick a task to save as template…').open()
   }
 
   private renderCustomFieldEditor(

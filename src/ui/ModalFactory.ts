@@ -1,10 +1,11 @@
 import { type App, ButtonComponent, Modal } from 'obsidian'
 import type PMPlugin from '../main'
-import type { Project, Task } from '../types'
+import type { Project, Task, TaskTemplate } from '../types'
 import { TaskModal } from '../modals/TaskModal'
 import { ProjectModal } from '../modals/ProjectModal'
-import { ProjectPickerModal, TaskPickerModal } from '../modals/PickerModals'
+import { ProjectPickerModal, TaskPickerModal, TemplatePickerModal } from '../modals/PickerModals'
 import { ImportModal } from '../modals/ImportModal'
+import { instantiateTemplate } from '../store/TemplateOps'
 
 /**
  * Opens an Obsidian-native confirmation dialog.
@@ -264,4 +265,38 @@ export function openImportModal(
     })
   }
   modal.open()
+}
+
+/**
+ * Unified "add task" flow: if the project has templates, show a picker first.
+ * Otherwise (or if "Blank task" is chosen), open the standard task modal.
+ */
+export function handleAddTask(
+  plugin: PMPlugin,
+  project: Project,
+  parentId: string | null,
+  onRefresh: () => void | Promise<void>
+): void {
+  if (project.templates.length === 0) {
+    openTaskModal(plugin, project, {
+      parentId,
+      onSave: () => onRefresh()
+    })
+    return
+  }
+
+  new TemplatePickerModal(plugin.app, project.templates, (chosen) => {
+    if (chosen) {
+      const task = instantiateTemplate(chosen)
+      void (async () => {
+        await plugin.store.insertTask(project, task, parentId)
+        await onRefresh()
+      })()
+    } else {
+      openTaskModal(plugin, project, {
+        parentId,
+        onSave: () => onRefresh()
+      })
+    }
+  }).open()
 }

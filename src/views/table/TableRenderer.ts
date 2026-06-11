@@ -2,7 +2,7 @@ import type PMPlugin from '../../main'
 import type { Project, FilterState } from '../../types'
 import { type FlatTask, flattenTasks, findTask } from '../../store/TaskTreeOps'
 import { applyTaskFilterFlat, isFilterActive } from '../../store/TaskFilter'
-import { openTaskModal } from '../../ui/ModalFactory'
+import { openTaskModal, handleAddTask } from '../../ui/ModalFactory'
 import { compareTask } from './TableFilters'
 import { renderTaskRow, updateSelectedRow, updateSelectAllCheckbox } from './TableRow'
 
@@ -150,7 +150,7 @@ function fillTableBody(ctx: TableContext): void {
   const addCell = addRow.createEl('td', { attr: { colspan: String(10 + ctx.project.customFields.length) } })
   const addBtn = addCell.createEl('button', { text: '+ add task', cls: 'pm-table-add-btn' })
   addBtn.addEventListener('click', () => {
-    openTaskModal(ctx.plugin, ctx.project, { onSave: () => ctx.onRefresh() })
+    handleAddTask(ctx.plugin, ctx.project, null, () => ctx.onRefresh())
   })
 }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile } from './YamlHydrator'
 import { parseFrontmatter } from './YamlParser'
 import { serializeProject, serializeTask, taskFilePath } from './YamlSerializer'
-import { makeProject, makeTask, type Project, type SavedView, type Task } from '../types'
+import { makeProject, makeTask, makeTemplate, type Project, type SavedView, type Task, type TaskTemplate } from '../types'
 
 function roundTripTask(
   t: Task,
@@ -201,5 +201,84 @@ describe('project round-trip', () => {
     const project = hydrateProjectFromFrontmatter({}, '', 'Projects/Fallback.md', 'Fallback')
     expect(project.title).toBe('Fallback')
     expect(project.id).toBe('Fallback')
+  })
+})
+
+describe('template round-trip', () => {
+  it('preserves name, title, priority, tags, and assignees', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    p.templates = [
+      makeTemplate({
+        id: 'tmpl-1',
+        name: 'Sprint Checklist',
+        title: 'Sprint Task',
+        priority: 'high',
+        tags: ['sprint', 'review'],
+        assignees: ['Alice', 'Bob']
+      })
+    ]
+    const { project } = roundTripProject(p)
+    expect(project.templates).toHaveLength(1)
+    expect(project.templates[0].name).toBe('Sprint Checklist')
+    expect(project.templates[0].title).toBe('Sprint Task')
+    expect(project.templates[0].priority).toBe('high')
+    expect(project.templates[0].tags).toEqual(['sprint', 'review'])
+    expect(project.templates[0].assignees).toEqual(['Alice', 'Bob'])
+  })
+
+  it('preserves nested subtasks', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    p.templates = [
+      makeTemplate({
+        id: 'tmpl-2',
+        name: 'Release',
+        subtasks: [
+          makeTemplate({ id: 'sub-1', name: '', title: 'Build' }),
+          makeTemplate({ id: 'sub-2', name: '', title: 'Deploy' })
+        ]
+      })
+    ]
+    const { project } = roundTripProject(p)
+    expect(project.templates[0].subtasks).toHaveLength(2)
+    expect(project.templates[0].subtasks[0].title).toBe('Build')
+    expect(project.templates[0].subtasks[1].title).toBe('Deploy')
+  })
+
+  it('preserves recurrence and customFields', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    p.templates = [
+      makeTemplate({
+        id: 'tmpl-3',
+        recurrence: { interval: 'weekly', every: 2 },
+        timeEstimate: 8,
+        customFields: { impact: 'high', score: 42 }
+      })
+    ]
+    const { project } = roundTripProject(p)
+    expect(project.templates[0].recurrence).toEqual({ interval: 'weekly', every: 2 })
+    expect(project.templates[0].timeEstimate).toBe(8)
+    expect(project.templates[0].customFields).toEqual({ impact: 'high', score: 42 })
+  })
+
+  it('preserves dependencies between sub-template nodes', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    p.templates = [
+      makeTemplate({
+        id: 'tmpl-4',
+        subtasks: [
+          makeTemplate({ id: 'dep-a', dependencies: ['dep-b'] }),
+          makeTemplate({ id: 'dep-b' })
+        ]
+      })
+    ]
+    const { project } = roundTripProject(p)
+    expect(project.templates[0].subtasks[0].dependencies).toEqual(['dep-b'])
+    expect(project.templates[0].subtasks[1].id).toBe('dep-b')
+  })
+
+  it('hydrates templates as empty array when key is missing', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    const { project } = roundTripProject(p)
+    expect(project.templates).toEqual([])
   })
 })

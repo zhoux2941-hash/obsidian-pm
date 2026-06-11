@@ -1967,3 +1967,37 @@ body.pm-resize-active, body.pm-resize-active * { cursor: col-resize !important; 
   color: var(--text-normal, #2b3438);
 }
 
+/* ─── Templates ──────────────────────────────────────────────────────────── */
+.pm-tmpl-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.pm-tmpl-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pm-tmpl-name {
+  flex: 1;
+}
+.pm-tmpl-count {
+  color: var(--text-muted, #666);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.pm-tmpl-btn-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.pm-template-blank {
+  font-style: italic;
+  color: var(--text-muted, #666);
+}
+.pm-template-count {
+  color: var(--text-muted, #666);
+  font-size: 0.8rem;
+  margin-left: 0.25rem;
+}
+

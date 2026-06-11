@@ -1,5 +1,5 @@
 import { App, Notice, TFile, TFolder, normalizePath } from 'obsidian'
-import type { Project, Task, StatusConfig } from '../types'
+import type { Project, Task, StatusConfig, TaskTemplate } from '../types'
 import { makeProject, makeTask } from '../types'
 import {
   updateTaskInTree,
@@ -12,6 +12,7 @@ import {
 } from './TaskTreeOps'
 import { computeSchedule } from './Scheduler'
 import { archiveTask as doArchiveTask, unarchiveTask as doUnarchiveTask } from './ArchiveOps'
+import { taskToTemplate, instantiateTemplate } from './TemplateOps'
 import { parseFrontmatter, FRONTMATTER_KEY, TASK_FRONTMATTER_KEY } from './YamlParser'
 import { hydrateProjectFromFrontmatter, hydrateTaskFromFile, hydrateTasks } from './YamlHydrator'
 import { serializeProject, serializeTask, taskFilePath } from './YamlSerializer'
@@ -446,6 +447,48 @@ export class ProjectStore {
       }
     }
     await this.app.fileManager.trashFile(folder)
+  }
+
+  // ─── Templates ─────────────────────────────────────────────────────────────
+
+  async addTemplate(project: Project, template: TaskTemplate): Promise<void> {
+    project.templates.push(template)
+    await this.saveProject(project)
+  }
+
+  async updateTemplate(project: Project, templateId: string, patch: Partial<TaskTemplate>): Promise<void> {
+    const idx = project.templates.findIndex((t) => t.id === templateId)
+    if (idx !== -1) {
+      project.templates[idx] = { ...project.templates[idx], ...patch }
+      await this.saveProject(project)
+    }
+  }
+
+  async deleteTemplate(project: Project, templateId: string): Promise<void> {
+    project.templates = project.templates.filter((t) => t.id !== templateId)
+    await this.saveProject(project)
+  }
+
+  async saveTemplateFromTask(project: Project, taskId: string, name?: string): Promise<TaskTemplate | null> {
+    const source = findTask(project.tasks, taskId)
+    if (!source) return null
+    const tmpl = taskToTemplate(source, name)
+    project.templates.push(tmpl)
+    await this.saveProject(project)
+    return tmpl
+  }
+
+  async instantiateAndInsert(
+    project: Project,
+    templateId: string,
+    parentId: string | null
+  ): Promise<Task | null> {
+    const tmpl = project.templates.find((t) => t.id === templateId)
+    if (!tmpl) return null
+    const task = instantiateTemplate(tmpl)
+    addTaskToTree(project.tasks, task, parentId)
+    await this.saveProject(project)
+    return task
   }
 
   // ─── Scheduling ──────────────────────────────────────────────────────────

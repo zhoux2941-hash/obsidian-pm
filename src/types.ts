@@ -54,6 +54,26 @@ export interface Task {
   archived?: boolean // runtime only — derived from file location in Archive/ subfolder
 }
 
+export interface TaskTemplate {
+  id: string
+  name: string // display name shown in picker
+  title: string // default title for instantiated task
+  description: string
+  type: TaskType
+  status: TaskStatus
+  priority: TaskPriority
+  start: string // empty = unset
+  due: string // empty = unset
+  progress: number
+  assignees: string[]
+  tags: string[]
+  subtasks: TaskTemplate[]
+  dependencies: string[] // template-internal IDs, remapped on instantiation
+  recurrence?: Recurrence
+  timeEstimate?: number
+  customFields: Record<string, unknown>
+}
+
 export interface Project {
   id: string
   title: string
@@ -63,6 +83,7 @@ export interface Project {
   tasks: Task[]
   customFields: CustomFieldDef[]
   teamMembers: string[]
+  templates: TaskTemplate[]
   createdAt: string
   updatedAt: string
   filePath: string // resolved vault path
@@ -199,10 +220,32 @@ export function makeProject(title: string, filePath: string): Project {
     tasks: [],
     customFields: [],
     teamMembers: [],
+    templates: [],
     createdAt: now,
     updatedAt: now,
     filePath,
     savedViews: []
+  }
+}
+
+export function makeTemplate(overrides: Partial<TaskTemplate> = {}): TaskTemplate {
+  return {
+    id: makeId(),
+    name: 'New Template',
+    title: 'New Task',
+    description: '',
+    type: 'task',
+    status: 'todo',
+    priority: 'medium',
+    start: '',
+    due: '',
+    progress: 0,
+    assignees: [],
+    tags: [],
+    subtasks: [],
+    dependencies: [],
+    customFields: {},
+    ...overrides
   }
 }
 

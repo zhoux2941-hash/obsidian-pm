@@ -7,7 +7,7 @@ import { TableView } from './table/TableView'
 import type { TableViewState } from './table/TableView'
 import { GanttView } from './gantt/GanttView'
 import { KanbanView } from './KanbanView'
-import { openProjectModal, openTaskModal } from '../ui/ModalFactory'
+import { openProjectModal, openTaskModal, handleAddTask } from '../ui/ModalFactory'
 import { ViewSwitcher } from '../ui/primitives/ViewSwitcher'
 import { ProjectHeader } from '../ui/composites/ProjectHeader'
 
@@ -333,11 +333,7 @@ export class ProjectView extends ItemView {
       .setCta()
       .onClick(() => {
         if (!this.project) return
-        openTaskModal(this.plugin, this.project, {
-          onSave: async () => {
-            await this.refreshProject()
-          }
-        })
+        handleAddTask(this.plugin, this.project, null, () => this.refreshProject())
       })
 
     if (this.currentView === 'gantt') {

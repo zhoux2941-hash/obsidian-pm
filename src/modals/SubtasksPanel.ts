@@ -1,14 +1,22 @@
 import { ButtonComponent } from 'obsidian'
 import type PMPlugin from '../main'
-import type { Task } from '../types'
+import type { Task, Project } from '../types'
 import { makeTask } from '../types'
 import { COLOR_MUTED } from '../constants'
 import { getStatusConfig, isTerminalStatus, getCompleteStatusId, getDefaultStatusId } from '../utils'
+import { TemplatePickerModal } from './PickerModals'
+import { instantiateTemplate } from '../store/TemplateOps'
 
 /**
  * Renders the subtasks section (list + add button) into the given container.
+ * When the project has templates, the "+ add" button offers template selection.
  */
-export function renderSubtasksPanel(container: HTMLElement, task: Task, plugin: PMPlugin): void {
+export function renderSubtasksPanel(
+  container: HTMLElement,
+  task: Task,
+  plugin: PMPlugin,
+  project: Project
+): void {
   const subSection = container.createDiv('pm-modal-section')
   const subHeader = subSection.createDiv('pm-modal-section-header')
   subHeader.createEl('h4', { text: `Subtasks (${task.subtasks.length})`, cls: 'pm-modal-section-title' })
@@ -48,10 +56,7 @@ export function renderSubtasksPanel(container: HTMLElement, task: Task, plugin: 
   }
   renderSubtasks()
 
-  addSubBtn.onClick(() => {
-    const newSub = makeTask({ title: 'New subtask' })
-    task.subtasks.push(newSub)
-    renderSubtasks()
+  const focusLastSubtask = () => {
     activeWindow.setTimeout(() => {
       const rows = subList.querySelectorAll('.pm-subtask-title')
       const last = rows[rows.length - 1] as HTMLElement
@@ -66,5 +71,26 @@ export function renderSubtasksPanel(container: HTMLElement, task: Task, plugin: 
         }
       }
     }, 50)
+  }
+
+  addSubBtn.onClick(() => {
+    if (project.templates.length > 0) {
+      new TemplatePickerModal(plugin.app, project.templates, (chosen) => {
+        if (chosen) {
+          const newTask = instantiateTemplate(chosen)
+          task.subtasks.push(newTask)
+        } else {
+          const newSub = makeTask({ title: 'New subtask' })
+          task.subtasks.push(newSub)
+        }
+        renderSubtasks()
+        focusLastSubtask()
+      }).open()
+    } else {
+      const newSub = makeTask({ title: 'New subtask' })
+      task.subtasks.push(newSub)
+      renderSubtasks()
+      focusLastSubtask()
+    }
   })
 }

@@ -1,5 +1,8 @@
 import { SuggestModal, App } from 'obsidian'
-import type { Project, Task } from '../types'
+import type { Project, Task, TaskTemplate } from '../types'
+
+const BLANK_CHOICE = '__blank__' as const
+type TemplateChoice = TaskTemplate | typeof BLANK_CHOICE
 
 const NEW_TAG_PREFIX = '__new__:'
 
@@ -83,5 +86,41 @@ export class TagPickerModal extends SuggestModal<string> {
   onChooseSuggestion(item: string): void {
     const tag = item.startsWith(NEW_TAG_PREFIX) ? item.slice(NEW_TAG_PREFIX.length) : item
     this.onChoose(tag.toLowerCase().replace(/\s+/g, '-'))
+  }
+}
+
+export class TemplatePickerModal extends SuggestModal<TemplateChoice> {
+  private choices: TemplateChoice[]
+
+  constructor(
+    app: App,
+    private templates: TaskTemplate[],
+    private onChoose: (choice: TaskTemplate | null) => void
+  ) {
+    super(app)
+    this.setPlaceholder('Pick a template or start blank…')
+    this.choices = [BLANK_CHOICE, ...templates]
+  }
+
+  getSuggestions(query: string): TemplateChoice[] {
+    const q = query.toLowerCase()
+    if (!q) return this.choices
+    const filtered = this.templates.filter((t) => t.name.toLowerCase().includes(q))
+    return BLANK_CHOICE === query ? [BLANK_CHOICE] : [BLANK_CHOICE, ...filtered]
+  }
+
+  renderSuggestion(choice: TemplateChoice, el: HTMLElement): void {
+    if (choice === BLANK_CHOICE) {
+      el.createSpan({ text: 'Blank task', cls: 'pm-template-blank' })
+    } else {
+      el.createSpan({ text: choice.name })
+      if (choice.subtasks.length) {
+        el.createSpan({ text: ` (${choice.subtasks.length} subtasks)`, cls: 'pm-template-count' })
+      }
+    }
+  }
+
+  onChooseSuggestion(choice: TemplateChoice): void {
+    this.onChoose(choice === BLANK_CHOICE ? null : choice)
   }
 }

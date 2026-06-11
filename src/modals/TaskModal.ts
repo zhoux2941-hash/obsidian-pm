@@ -369,7 +369,7 @@ export class TaskModal extends Modal {
     renderTimeTrackingPanel(contentEl, this.task)
 
     // ── Subtasks ────────────────────────────────────────────────────────────
-    renderSubtasksPanel(contentEl, this.task, this.plugin)
+    renderSubtasksPanel(contentEl, this.task, this.plugin, this.project)
 
     // ── Footer ──────────────────────────────────────────────────────────────
     const footer = contentEl.createDiv('pm-modal-footer')
