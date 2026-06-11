@@ -1967,3 +1967,145 @@ body.pm-resize-active, body.pm-resize-active * { cursor: col-resize !important; 
   color: var(--text-normal, #2b3438);
 }
 
+/* ── Workload view ─────────────────────────────────────────────────────── */
+.pm-workload-view {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.pm-workload-assignee {
+  border: 1px solid var(--pm-border);
+  border-radius: var(--pm-radius);
+  background: var(--pm-surface);
+}
+
+.pm-workload-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  user-select: none;
+  border-radius: var(--pm-radius);
+}
+.pm-workload-header:hover {
+  background: var(--pm-bg3);
+}
+
+.pm-workload-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.pm-workload-name {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--pm-text);
+  white-space: nowrap;
+}
+
+.pm-workload-badge {
+  background: var(--pm-bg2);
+  border-radius: 10px;
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--pm-text-muted);
+  font-weight: 500;
+}
+
+.pm-workload-stats {
+  display: flex;
+  gap: 12px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--pm-text-muted);
+  font-family: var(--pm-mono);
+}
+
+.pm-workload-stat {
+  white-space: nowrap;
+}
+
+.pm-workload-pill {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 1px 7px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.pm-workload-pill--overdue {
+  background: rgba(196, 112, 112, 0.15);
+  color: var(--pm-danger);
+}
+.pm-workload-pill--blocked {
+  background: rgba(196, 112, 112, 0.10);
+  color: var(--pm-danger);
+}
+
+.pm-workload-chevron {
+  font-size: 12px;
+  color: var(--pm-text-faint);
+  flex-shrink: 0;
+  width: 14px;
+  text-align: center;
+}
+
+.pm-workload-task-list {
+  border-top: 1px solid var(--pm-border);
+}
+
+.pm-workload-task-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 6px 52px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.pm-workload-task-row:hover {
+  background: var(--pm-bg3);
+}
+
+.pm-workload-task-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pm-workload-task-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--pm-text);
+}
+
+.pm-workload-task-due {
+  font-size: 12px;
+  color: var(--pm-text-muted);
+  white-space: nowrap;
+}
+.pm-workload-task-due--overdue {
+  color: var(--pm-danger);
+  font-weight: 500;
+}
+
+.pm-workload-task-hours {
+  font-size: 12px;
+  color: var(--pm-text-faint);
+  font-family: var(--pm-mono);
+  white-space: nowrap;
+}
+

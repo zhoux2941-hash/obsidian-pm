@@ -14,7 +14,9 @@ export function hydrateSavedViews(raw: unknown[]): SavedView[] {
       const filter = (v.filter ?? {}) as Record<string, unknown>
       const viewMode = v.viewMode
       const validViewMode: ViewMode | undefined =
-        viewMode === 'table' || viewMode === 'gantt' || viewMode === 'kanban' ? viewMode : undefined
+        viewMode === 'table' || viewMode === 'gantt' || viewMode === 'kanban' || viewMode === 'workload'
+          ? viewMode
+          : undefined
       return {
         id: (v.id as string) ?? '',
         name: (v.name as string) ?? 'Untitled',
