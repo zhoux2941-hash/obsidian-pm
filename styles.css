@@ -1967,3 +1967,151 @@ body.pm-resize-active, body.pm-resize-active * { cursor: col-resize !important; 
   color: var(--text-normal, #2b3438);
 }
 
+/* ── Workload View ────────────────────────────────────────────────────────── */
+
+.pm-content:has(.pm-workload-view) {
+  overflow-y: auto;
+}
+
+.pm-workload-view {
+  padding: 16px;
+  height: 100%;
+}
+
+.pm-workload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.pm-workload-card {
+  background: var(--pm-surface-raised);
+  border: 1px solid var(--pm-border);
+  border-radius: var(--pm-radius-lg);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pm-workload-card-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pm-workload-assignee {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--pm-text);
+}
+
+.pm-workload-task-count {
+  font-size: 12px;
+  color: var(--pm-text-muted);
+}
+
+.pm-workload-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.pm-workload-metric {
+  display: flex;
+  flex-direction: column;
+  min-width: 60px;
+}
+
+.pm-workload-metric-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--pm-text-faint);
+}
+
+.pm-workload-metric-value {
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--pm-mono);
+  color: var(--pm-text);
+}
+
+.pm-workload-metric--warn .pm-workload-metric-value {
+  color: var(--pm-warning);
+}
+
+.pm-workload-metric--over .pm-workload-metric-value {
+  color: var(--pm-danger);
+}
+
+.pm-workload-bar-wrap {
+  height: 4px;
+  background: var(--pm-border);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.pm-workload-bar {
+  height: 100%;
+  background: var(--pm-success);
+  border-radius: 2px;
+  transition: width 0.2s ease;
+}
+
+.pm-workload-bar--over {
+  background: var(--pm-danger);
+}
+
+.pm-workload-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-top: 1px solid var(--pm-border);
+  padding-top: 8px;
+}
+
+.pm-workload-task-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--pm-radius-sm);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.pm-workload-task-row:hover {
+  background: var(--pm-bg3);
+}
+
+.pm-workload-task-row--overdue .pm-workload-task-title {
+  color: var(--pm-danger);
+}
+
+.pm-workload-task-row--blocked .pm-workload-task-title {
+  color: var(--pm-warning);
+}
+
+.pm-workload-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pm-workload-task-title {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pm-workload-task-est {
+  flex-shrink: 0;
+  font-family: var(--pm-mono);
+  font-size: 11px;
+  color: var(--pm-text-muted);
+}
+
