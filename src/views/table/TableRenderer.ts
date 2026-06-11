@@ -117,7 +117,7 @@ function fillTableBody(ctx: TableContext): void {
 
   let flat = flattenTasks(ctx.project.tasks)
   const hasActiveFilter = isFilterActive(ctx.state.filter)
-  flat = applyTaskFilterFlat(flat, ctx.state.filter, ctx.plugin.settings.statuses)
+  flat = applyTaskFilterFlat(flat, ctx.state.filter, ctx.plugin.settings.statuses, ctx.project.customFields)
 
   // Build set of IDs present after filtering
   const filteredIds = new Set(flat.map((f) => f.task.id))

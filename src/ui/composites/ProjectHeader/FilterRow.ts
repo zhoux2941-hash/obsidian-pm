@@ -1,6 +1,14 @@
 import { ButtonComponent, Menu } from 'obsidian'
-import type { Project, FilterState, StatusConfig, PriorityConfig, TaskPriority, DueDateFilter } from '../../../types'
-import { collectAllAssignees, collectAllTags } from '../../../store'
+import type {
+  Project,
+  FilterState,
+  StatusConfig,
+  PriorityConfig,
+  TaskPriority,
+  DueDateFilter,
+  CustomFieldDef
+} from '../../../types'
+import { collectAllAssignees, collectAllTags, collectCustomFieldValues } from '../../../store'
 import { countActiveFilters } from '../../../store/TaskFilter'
 import { renderFilterDropdown } from '../../FilterDropdown'
 import { Pill } from '../../primitives/Pill'
@@ -94,9 +102,44 @@ export class FilterRow {
       )
     }
 
+    this.renderCustomFieldFilters(notify)
     this.renderDueDatePill(notify)
     this.renderArchivedPill(notify)
     this.renderClearButton()
+  }
+
+  private renderCustomFieldFilters(notify: () => void): void {
+    const { filter, project } = this.props
+    for (const cf of project.customFields) {
+      if (cf.type !== 'select' && cf.type !== 'multiselect' && cf.type !== 'person' && cf.type !== 'checkbox') continue
+      const options = this.customFieldOptions(cf)
+      if (!options.length) continue
+      const selected = [...(filter.customFields[cf.id] ?? [])]
+      renderFilterDropdown(this.el, cf.name, selected, options, (next) => {
+        filter.customFields[cf.id] = next
+        notify()
+      })
+    }
+  }
+
+  private customFieldOptions(cf: CustomFieldDef): { id: string; label: string }[] {
+    switch (cf.type) {
+      case 'select':
+      case 'multiselect':
+        return (cf.options ?? []).map((o) => ({ id: o, label: o }))
+      case 'person':
+        return collectCustomFieldValues(this.props.project.tasks, cf.id, this.props.project.teamMembers).map((p) => ({
+          id: p,
+          label: p
+        }))
+      case 'checkbox':
+        return [
+          { id: 'true', label: 'Checked' },
+          { id: 'false', label: 'Unchecked' }
+        ]
+      default:
+        return []
+    }
   }
 
   private renderDueDatePill(notify: () => void): void {

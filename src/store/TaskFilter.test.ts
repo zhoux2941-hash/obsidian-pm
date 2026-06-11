@@ -8,7 +8,14 @@ import {
   matchesFilter
 } from './TaskFilter'
 import { flattenTasks } from './TaskTreeOps'
-import { DEFAULT_STATUSES, makeDefaultFilter, makeTask, type FilterState, type Task } from '../types'
+import {
+  DEFAULT_STATUSES,
+  makeDefaultFilter,
+  makeTask,
+  type CustomFieldDef,
+  type FilterState,
+  type Task
+} from '../types'
 
 function task(overrides: Partial<Task> & { id: string }): Task {
   return makeTask(overrides)
@@ -196,5 +203,110 @@ describe('applyTaskFilterFlat', () => {
       'a',
       'b'
     ])
+  })
+})
+
+describe('custom-field filters', () => {
+  const selectDef: CustomFieldDef = { id: 'env', name: 'Env', type: 'select', options: ['prod', 'staging', 'dev'] }
+  const personDef: CustomFieldDef = { id: 'owner', name: 'Owner', type: 'person' }
+  const multiDef: CustomFieldDef = { id: 'labels', name: 'Labels', type: 'multiselect', options: ['a', 'b', 'c'] }
+  const checkDef: CustomFieldDef = { id: 'flag', name: 'Flag', type: 'checkbox' }
+
+  it('matches a select field (OR within the field)', () => {
+    const t = task({ id: 'a', customFields: { env: 'prod' } })
+    expect(matchesFilter(t, filter({ customFields: { env: ['prod'] } }), DEFAULT_STATUSES, [selectDef])).toBe(true)
+    expect(matchesFilter(t, filter({ customFields: { env: ['staging'] } }), DEFAULT_STATUSES, [selectDef])).toBe(false)
+    expect(matchesFilter(t, filter({ customFields: { env: ['prod', 'dev'] } }), DEFAULT_STATUSES, [selectDef])).toBe(
+      true
+    )
+  })
+
+  it('treats an unset select value as no match', () => {
+    const t = task({ id: 'a' })
+    expect(matchesFilter(t, filter({ customFields: { env: ['prod'] } }), DEFAULT_STATUSES, [selectDef])).toBe(false)
+  })
+
+  it('matches a person field like a single-value select', () => {
+    const t = task({ id: 'a', customFields: { owner: 'Alice' } })
+    expect(matchesFilter(t, filter({ customFields: { owner: ['Alice'] } }), DEFAULT_STATUSES, [personDef])).toBe(true)
+    expect(matchesFilter(t, filter({ customFields: { owner: ['Bob'] } }), DEFAULT_STATUSES, [personDef])).toBe(false)
+    expect(matchesFilter(t, filter({ customFields: { owner: ['Alice', 'Bob'] } }), DEFAULT_STATUSES, [personDef])).toBe(
+      true
+    )
+  })
+
+  it('matches a multiselect field by intersection', () => {
+    const t = task({ id: 'a', customFields: { labels: ['a', 'b'] } })
+    expect(matchesFilter(t, filter({ customFields: { labels: ['b'] } }), DEFAULT_STATUSES, [multiDef])).toBe(true)
+    expect(matchesFilter(t, filter({ customFields: { labels: ['c'] } }), DEFAULT_STATUSES, [multiDef])).toBe(false)
+    expect(matchesFilter(t, filter({ customFields: { labels: ['c', 'a'] } }), DEFAULT_STATUSES, [multiDef])).toBe(true)
+  })
+
+  it('treats an unset multiselect value as no match', () => {
+    const t = task({ id: 'a' })
+    expect(matchesFilter(t, filter({ customFields: { labels: ['a'] } }), DEFAULT_STATUSES, [multiDef])).toBe(false)
+  })
+
+  it('matches a checkbox field, treating unset as false', () => {
+    const checked = task({ id: 'a', customFields: { flag: true } })
+    const unchecked = task({ id: 'b', customFields: { flag: false } })
+    const unset = task({ id: 'c' })
+    expect(matchesFilter(checked, filter({ customFields: { flag: ['true'] } }), DEFAULT_STATUSES, [checkDef])).toBe(
+      true
+    )
+    expect(matchesFilter(checked, filter({ customFields: { flag: ['false'] } }), DEFAULT_STATUSES, [checkDef])).toBe(
+      false
+    )
+    expect(matchesFilter(unchecked, filter({ customFields: { flag: ['false'] } }), DEFAULT_STATUSES, [checkDef])).toBe(
+      true
+    )
+    expect(matchesFilter(unset, filter({ customFields: { flag: ['false'] } }), DEFAULT_STATUSES, [checkDef])).toBe(true)
+    expect(matchesFilter(unset, filter({ customFields: { flag: ['true'] } }), DEFAULT_STATUSES, [checkDef])).toBe(false)
+  })
+
+  it('ANDs across multiple custom fields', () => {
+    const t = task({ id: 'a', customFields: { env: 'prod', owner: 'Alice' } })
+    const defs = [selectDef, personDef]
+    expect(
+      matchesFilter(t, filter({ customFields: { env: ['prod'], owner: ['Alice'] } }), DEFAULT_STATUSES, defs)
+    ).toBe(true)
+    expect(matchesFilter(t, filter({ customFields: { env: ['prod'], owner: ['Bob'] } }), DEFAULT_STATUSES, defs)).toBe(
+      false
+    )
+  })
+
+  it('ignores a filter that targets a field missing from the defs (graceful degradation)', () => {
+    const t = task({ id: 'a' })
+    expect(matchesFilter(t, filter({ customFields: { ghost: ['x'] } }), DEFAULT_STATUSES, [])).toBe(true)
+    expect(matchesFilter(t, filter({ customFields: { ghost: ['x'] } }), DEFAULT_STATUSES, [selectDef])).toBe(true)
+  })
+
+  it('ignores an empty value list for a known field', () => {
+    const t = task({ id: 'a', customFields: { env: 'staging' } })
+    expect(matchesFilter(t, filter({ customFields: { env: [] } }), DEFAULT_STATUSES, [selectDef])).toBe(true)
+  })
+
+  it('counts custom-field filters in isFilterActive and countActiveFilters', () => {
+    expect(isFilterActive(filter({ customFields: { env: ['prod'] } }))).toBe(true)
+    expect(isFilterActive(filter({ customFields: { env: [] } }))).toBe(false)
+    expect(isFilterActive(filter({ customFields: {} }))).toBe(false)
+    expect(countActiveFilters(filter({ customFields: { env: ['prod'], owner: ['Alice'] } }))).toBe(2)
+    expect(countActiveFilters(filter({ customFields: { env: ['prod'], owner: [] } }))).toBe(1)
+  })
+
+  it('produces identical results across tree, promote, and flat filters', () => {
+    const tasks = [
+      task({ id: 'a', customFields: { env: 'prod' } }),
+      task({ id: 'b', customFields: { env: 'staging' } }),
+      task({ id: 'c', customFields: { env: 'prod' } })
+    ]
+    const f = filter({ customFields: { env: ['prod'] } })
+    const defs = [selectDef]
+    const tree = applyTaskFilter(tasks, f, DEFAULT_STATUSES, defs).map((t) => t.id)
+    const promote = applyTaskFilterPromote(tasks, f, DEFAULT_STATUSES, defs).map((t) => t.id)
+    const flat = applyTaskFilterFlat(flattenTasks(tasks), f, DEFAULT_STATUSES, defs).map((ft) => ft.task.id)
+    expect(tree).toEqual(['a', 'c'])
+    expect(promote).toEqual(['a', 'c'])
+    expect(flat).toEqual(['a', 'c'])
   })
 })

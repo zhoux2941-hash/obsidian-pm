@@ -281,7 +281,12 @@ export class GanttView implements SubView {
   }
 
   private getVisibleTasks(): Task[] {
-    return applyTaskFilterPromote(this.project.tasks, this.filter, this.plugin.settings.statuses)
+    return applyTaskFilterPromote(
+      this.project.tasks,
+      this.filter,
+      this.plugin.settings.statuses,
+      this.project.customFields
+    )
   }
 
   private scrollToToday(): void {

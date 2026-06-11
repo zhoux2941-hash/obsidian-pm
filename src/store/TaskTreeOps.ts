@@ -164,6 +164,25 @@ export function collectAllTags(tasks: Task[]): string[] {
   return [...set].filter(Boolean).sort()
 }
 
+/** Collect all unique string values used for a custom field across a task tree */
+export function collectCustomFieldValues(tasks: Task[], fieldId: string, extra?: string[]): string[] {
+  const set = new Set<string>()
+  if (extra) for (const v of extra) set.add(v)
+  const walk = (list: Task[]) => {
+    for (const t of list) {
+      const raw = t.customFields[fieldId]
+      if (Array.isArray(raw)) {
+        for (const v of raw) set.add(String(v))
+      } else if (raw !== undefined && raw !== null) {
+        set.add(String(raw))
+      }
+      walk(t.subtasks)
+    }
+  }
+  walk(tasks)
+  return [...set].filter(Boolean).sort()
+}
+
 /** Sum all logged hours for a task */
 export function totalLoggedHours(task: Task): number {
   if (!task.timeLogs?.length) return 0

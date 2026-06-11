@@ -13,7 +13,8 @@ export {
   totalLoggedHours,
   filterArchived,
   collectAllAssignees,
-  collectAllTags
+  collectAllTags,
+  collectCustomFieldValues
 } from './TaskTreeOps'
 export type { FlatTask } from './TaskTreeOps'
 export {

@@ -1,4 +1,4 @@
-import type { Task, FilterState, DueDateFilter, StatusConfig } from '../types'
+import type { Task, FilterState, DueDateFilter, StatusConfig, CustomFieldDef } from '../types'
 import type { FlatTask } from './TaskTreeOps'
 import { isTerminalStatus } from '../utils'
 import { Temporal, today, parsePlainDate } from '../dates'
@@ -10,7 +10,8 @@ export function isFilterActive(filter: FilterState): boolean {
     filter.priorities.length ||
     filter.assignees.length ||
     filter.tags.length ||
-    filter.dueDateFilter !== 'any'
+    filter.dueDateFilter !== 'any' ||
+    Object.values(filter.customFields ?? {}).some((v) => v.length)
   )
 }
 
@@ -23,10 +24,18 @@ export function countActiveFilters(filter: FilterState): number {
   if (filter.tags.length) count++
   if (filter.dueDateFilter !== 'any') count++
   if (filter.showArchived) count++
+  for (const v of Object.values(filter.customFields ?? {})) {
+    if (v.length) count++
+  }
   return count
 }
 
-export function matchesFilter(task: Task, filter: FilterState, statuses: StatusConfig[] = []): boolean {
+export function matchesFilter(
+  task: Task,
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): boolean {
   if (task.archived && !filter.showArchived) return false
   if (filter.text) {
     const q = filter.text.toLowerCase()
@@ -47,13 +56,52 @@ export function matchesFilter(task: Task, filter: FilterState, statuses: StatusC
   if (filter.assignees.length && !task.assignees.some((a) => filter.assignees.includes(a))) return false
   if (filter.tags.length && !task.tags.some((t) => filter.tags.includes(t))) return false
   if (filter.dueDateFilter !== 'any' && !matchDueDateFilter(task, filter.dueDateFilter, statuses)) return false
+  if (!matchesCustomFieldFilters(task, filter.customFields, customFieldDefs)) return false
   return true
 }
 
-export function applyTaskFilter(tasks: Task[], filter: FilterState, statuses: StatusConfig[] = []): Task[] {
+/**
+ * Match a task against the custom-field filters. AND across fields, OR within a field.
+ * A filter that targets a field not present in `defs` (e.g. the field was deleted) is
+ * ignored, so a stale saved view degrades gracefully instead of hiding every task.
+ */
+function matchesCustomFieldFilters(task: Task, filters: FilterState['customFields'], defs: CustomFieldDef[]): boolean {
+  for (const [fieldId, values] of Object.entries(filters ?? {})) {
+    if (!values.length) continue
+    const def = defs.find((d) => d.id === fieldId)
+    if (!def) continue // field removed → ignore this condition
+    const raw = task.customFields[fieldId]
+    switch (def.type) {
+      case 'select':
+      case 'person':
+        if (!values.includes(String(raw ?? ''))) return false
+        break
+      case 'multiselect': {
+        const arr = Array.isArray(raw) ? raw : []
+        if (!arr.some((v) => values.includes(String(v)))) return false
+        break
+      }
+      case 'checkbox':
+        if (!values.includes(raw ? 'true' : 'false')) return false
+        break
+      default:
+        break // text/number/date/url are not wired into filtering
+    }
+  }
+  return true
+}
+
+export function applyTaskFilter(
+  tasks: Task[],
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): Task[] {
   return tasks
-    .filter((t) => matchesFilter(t, filter, statuses))
-    .map((t) => (t.subtasks.length ? { ...t, subtasks: applyTaskFilter(t.subtasks, filter, statuses) } : t))
+    .filter((t) => matchesFilter(t, filter, statuses, customFieldDefs))
+    .map((t) =>
+      t.subtasks.length ? { ...t, subtasks: applyTaskFilter(t.subtasks, filter, statuses, customFieldDefs) } : t
+    )
 }
 
 /**
@@ -61,11 +109,16 @@ export function applyTaskFilter(tasks: Task[], filter: FilterState, statuses: St
  * their dropped ancestor. Used by the gantt view so a matching subtask doesn't
  * disappear when its parent doesn't match.
  */
-export function applyTaskFilterPromote(tasks: Task[], filter: FilterState, statuses: StatusConfig[] = []): Task[] {
+export function applyTaskFilterPromote(
+  tasks: Task[],
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): Task[] {
   const result: Task[] = []
   for (const t of tasks) {
-    const filteredSubs = t.subtasks.length ? applyTaskFilterPromote(t.subtasks, filter, statuses) : []
-    if (matchesFilter(t, filter, statuses)) {
+    const filteredSubs = t.subtasks.length ? applyTaskFilterPromote(t.subtasks, filter, statuses, customFieldDefs) : []
+    if (matchesFilter(t, filter, statuses, customFieldDefs)) {
       result.push({ ...t, subtasks: filteredSubs })
     } else {
       result.push(...filteredSubs)
@@ -74,8 +127,13 @@ export function applyTaskFilterPromote(tasks: Task[], filter: FilterState, statu
   return result
 }
 
-export function applyTaskFilterFlat(flat: FlatTask[], filter: FilterState, statuses: StatusConfig[] = []): FlatTask[] {
-  return flat.filter(({ task }) => matchesFilter(task, filter, statuses))
+export function applyTaskFilterFlat(
+  flat: FlatTask[],
+  filter: FilterState,
+  statuses: StatusConfig[] = [],
+  customFieldDefs: CustomFieldDef[] = []
+): FlatTask[] {
+  return flat.filter(({ task }) => matchesFilter(task, filter, statuses, customFieldDefs))
 }
 
 function matchDueDateFilter(task: Task, filter: DueDateFilter, statuses: StatusConfig[]): boolean {

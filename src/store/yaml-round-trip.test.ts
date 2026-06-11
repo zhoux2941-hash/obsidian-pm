@@ -162,7 +162,8 @@ describe('project round-trip', () => {
         assignees: ['Alice'],
         tags: ['design'],
         dueDateFilter: 'overdue',
-        showArchived: false
+        showArchived: false,
+        customFields: {}
       },
       sortKey: 'due',
       sortDir: 'desc'
@@ -201,5 +202,59 @@ describe('project round-trip', () => {
     const project = hydrateProjectFromFrontmatter({}, '', 'Projects/Fallback.md', 'Fallback')
     expect(project.title).toBe('Fallback')
     expect(project.id).toBe('Fallback')
+  })
+
+  it('preserves custom-field filters in a saved view when the fields still exist', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    p.customFields = [
+      { id: 'env', name: 'Env', type: 'select', options: ['prod', 'staging'] },
+      { id: 'labels', name: 'Labels', type: 'multiselect', options: ['red', 'blue', 'green'] }
+    ]
+    const view: SavedView = {
+      id: 'v1',
+      name: 'Prod work',
+      filter: {
+        text: '',
+        statuses: [],
+        priorities: [],
+        assignees: [],
+        tags: [],
+        dueDateFilter: 'any',
+        showArchived: false,
+        customFields: { env: ['prod'], labels: ['red', 'blue'] }
+      },
+      sortKey: 'status',
+      sortDir: 'asc'
+    }
+    p.savedViews = [view]
+
+    const { project } = roundTripProject(p)
+    expect(project.savedViews).toEqual([view])
+  })
+
+  it('drops saved-view filters that reference a deleted custom field on hydrate', () => {
+    const p = makeProject('P', 'Projects/P.md')
+    p.customFields = [{ id: 'keep', name: 'Keep', type: 'select', options: ['v'] }]
+    p.savedViews = [
+      {
+        id: 'v1',
+        name: 'Stale',
+        filter: {
+          text: '',
+          statuses: [],
+          priorities: [],
+          assignees: [],
+          tags: [],
+          dueDateFilter: 'any',
+          showArchived: false,
+          customFields: { keep: ['v'], ghost: ['x'] }
+        },
+        sortKey: 'status',
+        sortDir: 'asc'
+      }
+    ]
+
+    const { project } = roundTripProject(p)
+    expect(project.savedViews[0].filter.customFields).toEqual({ keep: ['v'] })
   })
 })

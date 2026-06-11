@@ -77,6 +77,9 @@ export interface FilterState {
   tags: string[]
   dueDateFilter: DueDateFilter
   showArchived: boolean
+  // custom-field filters: fieldId -> selected values (OR within a field, AND across fields).
+  // checkbox fields use 'true' / 'false'. An empty or missing entry means no filter.
+  customFields: Record<string, string[]>
 }
 
 export interface SavedView {
@@ -214,6 +217,7 @@ export function makeDefaultFilter(): FilterState {
     assignees: [],
     tags: [],
     dueDateFilter: 'any',
-    showArchived: false
+    showArchived: false,
+    customFields: {}
   }
 }
